@@ -11,6 +11,7 @@ import {
     X
 } from "lucide-react";
 import { BOSS_INFO, LEVEL_INFO, MAP_STRUCTURE } from "../constants/gameData";
+import StudentWeeklyChallenge from './StudentWeeklyChallenge.jsx';
 
 const TOTAL_TASKS = 110; // (16 units * 5 categories) + (6 bosses * 5 clears)
 const TASKS_PER_MAIN_NODE = 5;
@@ -35,6 +36,12 @@ const RANK_COLORS = {
 };
 
 const RANK_WEIGHTS = { S: 5, A: 4, B: 3, C: 2, D: 1, E: 0, '?': 0 };
+
+const STUDENT_TABS = [
+    { id: 'weekly', label: '本週挑戰', icon: Trophy },
+    { id: 'scores', label: '章節得分', icon: BarChart3 },
+    { id: 'history', label: '歷史紀錄', icon: History }
+];
 
 const getRecordDate = (record) => record?.timestamp || record?.date || record?.lastPlayed || null;
 
@@ -222,7 +229,7 @@ const TeacherDashboard = ({ onClose }) => {
     }, []);
 
     const StudentDetailModal = ({ student, onClose }) => {
-        const [activeTab, setActiveTab] = useState('scores');
+        const [activeTab, setActiveTab] = useState('weekly');
         const [scoreSection, setScoreSection] = useState('main');
         const levelRecords = student.levelRecords || {};
         const mainProgress = getMainProgressStats(levelRecords);
@@ -248,7 +255,9 @@ const TeacherDashboard = ({ onClose }) => {
                             )}
                             <div className="min-w-0">
                                 <h3 className="text-sm font-bold truncate max-w-[150px]">{student.studentName || '未命名學生'}</h3>
-                                <p className="text-[10px] text-slate-300">普通篇章 {student.progress.toFixed(1)}% · {getCompletedTaskCount(student.progress)} / {TOTAL_TASKS} 任務</p>
+                                {activeTab !== 'weekly' && (
+                                    <p className="text-[10px] text-slate-300">普通篇章 {student.progress.toFixed(1)}% · {getCompletedTaskCount(student.progress)} / {TOTAL_TASKS} 任務</p>
+                                )}
                             </div>
                         </div>
                         <button onClick={onClose} className="hover:bg-white/20 p-1 rounded-full transition-colors" aria-label="關閉學生詳情">
@@ -257,25 +266,23 @@ const TeacherDashboard = ({ onClose }) => {
                     </div>
 
                     <div className="bg-white px-3 pt-2 border-b border-slate-200 shrink-0">
-                        <div className="grid grid-cols-2 gap-1">
-                            <button
-                                onClick={() => setActiveTab('scores')}
-                                className={`flex items-center justify-center gap-1 px-1 py-2 text-[11px] font-bold border-b-2 transition-colors ${activeTab === 'scores' ? 'border-indigo-500 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
-                            >
-                                <BarChart3 className="w-4 h-4" />
-                                章節得分
-                            </button>
-                            <button
-                                onClick={() => setActiveTab('history')}
-                                className={`flex items-center justify-center gap-1 px-1 py-2 text-[11px] font-bold border-b-2 transition-colors ${activeTab === 'history' ? 'border-indigo-500 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
-                            >
-                                <History className="w-4 h-4" />
-                                歷史紀錄
-                            </button>
-                        </div>
+                        <nav aria-label="學生詳情" className="grid grid-cols-3 gap-1">
+                            {STUDENT_TABS.map(({ id, label, icon: Icon }) => (
+                                <button
+                                    key={id}
+                                    onClick={() => setActiveTab(id)}
+                                    aria-pressed={activeTab === id}
+                                    className={`flex items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1 py-2 text-[11px] font-bold transition-colors focus-visible:outline-indigo-600 ${activeTab === id ? 'border-indigo-500 text-indigo-700' : 'border-transparent text-slate-600 hover:text-slate-800'}`}
+                                >
+                                    <Icon className="h-4 w-4" aria-hidden="true" />
+                                    {label}
+                                </button>
+                            ))}
+                        </nav>
                     </div>
 
-                    <div className="overflow-y-auto flex-1 bg-slate-100">
+                    <div key={activeTab} className="overflow-y-auto flex-1 bg-slate-100">
+                        {activeTab === 'weekly' && <StudentWeeklyChallenge student={student} />}
                         {activeTab === 'scores' && (
                             <div className="pb-6">
                                 <div className="sticky top-0 z-20 border-b border-slate-200 bg-white p-2 shadow-sm">

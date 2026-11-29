@@ -20,6 +20,7 @@ import ArenaScoreSummary from './components/ArenaScoreSummary.jsx';
 import LoadingScreen from './components/LoadingScreen.jsx';
 import { createSingleFlight, observeAuthStartup, getLoginErrorMessage, getDataLoadErrorMessage, LOGIN_STAGES } from './utils/startup';
 import { assertArenaLoginStateUnchanged } from './utils/arena-login-state';
+import { shouldTouchStudentActivity } from './utils/student-online-days.js';
 import { createSessionId } from './utils/session-id';
 const ArenaScoringPreview = React.lazy(() => import('./components/ArenaScoringPreview.jsx'));
 import { TRIVIA_CARDS, TRIVIA_CATEGORIES, TRIVIA_GROUPS, TRIVIA_LEGACY_ID_MAP, TRIVIA_SOURCES } from './constants/triviaData';
@@ -6255,14 +6256,14 @@ const App = () => {
         if (!currentUser?.uid || !userData || loading) return;
         let active = true;
         let busy = false;
-        let lastTouch = performance.now();
+        let lastTouch = userData.arenaTierProgress?.activity?.anchorAt || arenaNow();
         const touch = async () => {
-            if (document.visibilityState !== 'visible' || busy || performance.now() - lastTouch < 60000) return;
+            if (document.visibilityState !== 'visible' || busy || !shouldTouchStudentActivity(lastTouch, arenaNow())) return;
             busy = true;
             try {
                 const progress = await touchArenaActivity(db, currentUser.uid);
                 if (active && progress) setUserData(previous => previous ? { ...previous, arenaTierProgress: progress } : previous);
-                lastTouch = performance.now();
+                lastTouch = progress?.activity?.anchorAt || arenaNow();
             } catch (error) {
                 console.warn('登入活動尚未同步，下一次操作會重試。', error);
             } finally { busy = false; }

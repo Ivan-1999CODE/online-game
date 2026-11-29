@@ -1,4 +1,5 @@
 import { ARENA_V2_START, ARENA_WEEK_MS, ARENA_PROMOTION_REQUIREMENTS, isArenaV2Week } from './arena-scoring.js';
+import { recordStudentOnlineDay } from './student-online-days.js';
 export const ARENA_TIER_PROGRESS_VERSION = 1;
 
 // 2026-08-03 00:00（Asia/Taipei）。階級制度只從完整週一開始生效。
@@ -164,6 +165,7 @@ export const applyArenaInactivity = (progress, nowMs, { touch = false } = {}) =>
         }
     }
     activity.processed = Math.max(Number(activity.processed) || 0, due);
+    if (touch) activity.onlineDays = recordStudentOnlineDay(activity, nowMs);
     if (touch && nowMs >= activity.anchorAt) {
         activity.anchorAt = nowMs;
         activity.processed = 0;

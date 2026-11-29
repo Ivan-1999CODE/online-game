@@ -80,16 +80,20 @@ export const getArenaHistory = (data = {}, range) => isArenaV2Week(range.startMs
 export const getArenaWeeklyStats = (history = [], range) => {
     const unique = new Map();
     for (const attempt of history) {
-        const time = Date.parse(attempt.timestamp);
-        if (!attempt.id || unique.has(attempt.id) || !Number.isFinite(time)
+        const time = Date.parse(attempt?.timestamp);
+        if (!attempt?.id || unique.has(attempt.id) || !Number.isFinite(time)
             || time < range.startMs || time >= range.endMs) continue;
         unique.set(attempt.id, attempt);
     }
     const records = [...unique.values()];
-    const clears = records.filter(isArenaClear);
+    const practiceSessionsByDate = {};
     const byDate = new Map();
-    for (const attempt of clears) {
+    let clearedSessions = 0;
+    for (const attempt of records) {
         const key = arenaDateKey(Date.parse(attempt.timestamp));
+        practiceSessionsByDate[key] = (practiceSessionsByDate[key] || 0) + 1;
+        if (!isArenaClear(attempt)) continue;
+        clearedSessions += 1;
         if (!byDate.has(key)) byDate.set(key, []);
         byDate.get(key).push({ ...attempt, arenaScore: getArenaRoundScore(attempt) });
     }
@@ -113,13 +117,14 @@ export const getArenaWeeklyStats = (history = [], range) => {
         scoringVersion,
         score: counted.reduce((sum, attempt) => sum + attempt.arenaScore, 0),
         countedSessions: counted.length,
-        sessions: clears.length,
+        sessions: clearedSessions,
         activeDays: daily.length,
         accuracy: counted.length ? counted.reduce((sum, a) => sum + a.correctCount / a.plannedQuestions * 100, 0) / counted.length : 0,
         hasAccuracy: counted.length > 0,
         answered: records.reduce((sum, a) => sum + (Number(a.totalQuestions) || 0), 0),
         correct: records.reduce((sum, a) => sum + (Number(a.correctCount) || 0), 0),
         practiceSessions: records.length,
+        practiceSessionsByDate,
         rawScore: records.reduce((sum, a) => sum + (Number(a.score) || 0), 0),
         daily, selectedDays
     };
