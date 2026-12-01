@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Book, CheckCircle, RefreshCw, Skull, Volume2, XCircle } from 'lucide-react';
 import { playSound, speakText } from '../utils/audio';
+import { getTtsAudio } from '../constants/ttsAudioData';
 import { createSessionId } from '../utils/session-id';
 import {
     buildMistakePracticeQuestions, getMistakeUnits, isPracticeAnswerCorrect, selectMistakes
@@ -11,6 +12,7 @@ const neutralButton = `${buttonBase} border-gray-600 bg-gray-800 text-gray-100 h
 const primaryButton = `${buttonBase} border-teal-500 bg-teal-900 text-teal-50 hover:bg-teal-800 disabled:hover:bg-teal-900`;
 const dangerButton = `${buttonBase} border-red-700 bg-red-950 text-red-200 hover:bg-red-900 disabled:hover:bg-red-950`;
 const scopeLabels = { main: '一般', adv: '進階', phrases: '片語' };
+const playPronunciation = entry => speakText(entry.word, entry.audio || getTtsAudio(entry), entry.audioScope);
 
 function ConfirmDialog({ title, children, onCancel, onConfirm, busy, confirmLabel = '確定刪除', error }) {
     const dialogRef = useRef(null);
@@ -46,7 +48,7 @@ function ConfirmDialog({ title, children, onCancel, onConfirm, busy, confirmLabe
 }
 
 function Pronunciation({ entry }) {
-    return <button type="button" onClick={() => speakText(entry.word, entry.audio, entry.audioScope)}
+    return <button type="button" onClick={() => playPronunciation(entry)}
         className="rounded p-2 text-gray-300 hover:bg-gray-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
         aria-label={`播放 ${entry.word} 發音`}><Volume2 size={17} /></button>;
 }
@@ -312,8 +314,11 @@ export default function MistakeNotebook({ onBack, mistakeStats = {}, onClearFami
                 <p className="text-xs text-gray-400">可切換其他課別，或查看全部課程。</p>
                 {unit !== 'all' && <button className={neutralButton} onClick={() => setUnit('all')}>查看{scope === 'phrases' ? '全部群組' : '全部課程'}</button>}
             </div> : <div className="space-y-3">
-                {entries.map(entry => <article key={entry.id} className={`flex items-stretch justify-between gap-3 rounded-lg border bg-gray-900 p-3 ${entry.reviewStatus === 'familiar' ? 'border-emerald-800' : 'border-red-900'}`}>
-                    <div className="min-w-0 flex-1">
+                {entries.map(entry => <article key={entry.id} className={`relative flex items-stretch justify-between gap-3 rounded-lg border bg-gray-900 p-3 hover:bg-gray-800 ${entry.reviewStatus === 'familiar' ? 'border-emerald-800' : 'border-red-900'}`}>
+                    <button type="button" onClick={() => playPronunciation(entry)}
+                        className="absolute inset-0 z-0 cursor-pointer rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+                        aria-label={`播放 ${entry.word} 發音`} title={`播放 ${entry.word} 發音`} />
+                    <div className="pointer-events-none relative z-10 min-w-0 flex-1">
                         <h3 className="break-words text-xl font-bold text-white">{entry.word}</h3>
                         <p className="mt-1 break-words text-sm leading-relaxed text-gray-300">{entry.chinese}</p>
                         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-gray-400">
@@ -322,14 +327,13 @@ export default function MistakeNotebook({ onBack, mistakeStats = {}, onClearFami
                             {entry.lastPracticeCorrect === true && entry.reviewStatus !== 'familiar' && <span className="text-teal-300">上次練習答對</span>}
                         </div>
                     </div>
-                    <div className="flex shrink-0 flex-col items-center gap-2">
-                        <Pronunciation entry={entry} />
-                        {entry.reviewStatus === 'familiar' && <button className="rounded p-2 text-emerald-400 hover:bg-emerald-950 hover:text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 disabled:opacity-40"
+                    <div className="pointer-events-none relative z-10 flex shrink-0 flex-col items-center justify-end gap-2">
+                        {entry.reviewStatus === 'familiar' && <button className="pointer-events-auto rounded p-2 text-emerald-400 hover:bg-emerald-950 hover:text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 disabled:opacity-40"
                             aria-label={`${entry.word} 已熟悉，點一下重新加入練習`} title="已熟悉，點一下重新加入練習" disabled={busy} onClick={() => performOperation(async () => {
                             if (!onReviewStatusChange) throw new Error('missing-review-handler');
                             await onReviewStatusChange([entry.id], 'pending'); setNotice(`已將 ${entry.word} 重新加入練習。`);
                         })}><CheckCircle size={19} /></button>}
-                        <button className="mt-auto rounded px-2 py-1 text-xs text-red-300 hover:bg-red-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:opacity-40" disabled={busy}
+                        <button className="pointer-events-auto mt-auto rounded px-2 py-1 text-xs text-red-300 hover:bg-red-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:opacity-40" disabled={busy}
                             aria-label={`刪除 ${entry.word}`} onClick={() => { setError(''); setConfirmation({ type: 'remove', entry }); }}>刪除</button>
                     </div>
                 </article>)}
