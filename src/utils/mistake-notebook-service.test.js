@@ -13,6 +13,9 @@ const entry = (overrides = {}) => ({
 const practice = (sessionId, answers, completedAt = FIRST_AT) => ({
     type: 'practice', result: { sessionId, answers, completedAt }
 });
+const practiceAnswer = (sessionId, answer, completedAt = FIRST_AT) => ({
+    type: 'practice-answer', result: { sessionId, answers: [answer], completedAt }
+});
 const save = (data, change) => ({ ...data, ...getMistakeNotebookUpdates(data, change) });
 const familiar = (ids, correctSessionId = 'round-1') => ({
     type: 'status', ids, status: 'familiar', correctSessionId, changedAt: LATEST_AT
@@ -28,12 +31,77 @@ test('回合 ledger 防止跨回合重送再次累加答題與錯誤次數', () 
     assert.equal(second.mistakeStats.apple.practiceCount, 2);
     assert.equal(second.mistakeStats.apple.practiceCorrectCount, 1);
     assert.equal(second.mistakeStats.apple.count, 3);
+    assert.equal(second.mistakeStats.apple.reviewStatus, 'familiar');
+    assert.equal(second.mistakeStats.apple.familiarAt, SECOND_AT);
     assert.deepEqual(second.savedMistakePracticeSessions, { 'round-1': true, 'round-2': true });
     assert.equal(getMistakeNotebookUpdates(second,
         practice('round-1', [{ id: 'apple', isCorrect: false }])), null);
     assert.deepEqual(second, beforeRetry);
     assert.equal(initial.mistakeStats.apple.count, 2);
     assert.equal(initial.mistakeStats.apple.practiceCount, undefined);
+});
+
+test('逐題使用獨立提交鍵，答對立即儲存綠勾，中途退出也保留已答題', () => {
+    const initial = { mistakeStats: {
+        apple: entry(),
+        book: entry({ word: 'book', chinese: '書' }),
+        cat: entry({ word: 'cat', chinese: '貓' })
+    } };
+    const firstAnswer = practiceAnswer('round-1:0', { id: 'apple', isCorrect: true });
+    const secondAnswer = practiceAnswer('round-1:1', { id: 'book', isCorrect: false }, SECOND_AT);
+    const afterFirst = save(initial, firstAnswer);
+    const afterSecond = save(afterFirst, secondAnswer);
+
+    assert.equal(afterFirst.mistakeStats.apple.reviewStatus, 'familiar');
+    assert.equal(afterFirst.mistakeStats.apple.familiarAt, FIRST_AT);
+    assert.equal(afterFirst.mistakeStats.book.reviewStatus, undefined);
+    assert.equal(afterSecond.mistakeStats.apple.reviewStatus, 'familiar');
+    assert.equal(afterSecond.mistakeStats.book.reviewStatus, 'pending');
+    assert.equal(afterSecond.mistakeStats.book.count, 3);
+    assert.equal(afterSecond.mistakeStats.cat.practiceCount, undefined);
+    assert.equal(Object.hasOwn(afterSecond, 'savedMistakePracticeSessions'), false);
+    assert.equal(getMistakeNotebookUpdates(afterSecond, firstAnswer), null);
+    assert.equal(afterSecond.mistakeStats.apple.practiceCount, 1);
+});
+
+test('較舊的逐題提交即使晚抵達，也不改變新答題狀態', () => {
+    const initial = { mistakeStats: { apple: entry() } };
+    const newer = save(initial, practiceAnswer('round-new:0', { id: 'apple', isCorrect: false }, SECOND_AT));
+    const oldAnswer = practiceAnswer('round-old:0', { id: 'apple', isCorrect: true }, FIRST_AT);
+    assert.equal(getMistakeNotebookUpdates(newer, oldAnswer), null);
+    const delayed = save(newer, oldAnswer);
+
+    assert.deepEqual(delayed.mistakeStats, newer.mistakeStats);
+    assert.equal(Object.hasOwn(delayed, 'savedMistakePracticeSessions'), false);
+});
+
+test('200 題逐題儲存不增加舊回合 ledger，重試也不重算', () => {
+    const entries = Object.fromEntries(Array.from({ length: 200 }, (_, index) => [
+        `word-${index}`, entry({ word: `word ${index}` })
+    ]));
+    const legacyLedger = { old: true };
+    let data = { mistakeStats: entries, savedMistakePracticeSessions: legacyLedger };
+    for (let index = 0; index < 200; index++) {
+        data = save(data, practiceAnswer(`large-round:${index}`, {
+            id: `word-${index}`, isCorrect: true
+        }));
+    }
+    assert.deepEqual(data.savedMistakePracticeSessions, legacyLedger);
+    assert.equal(Object.keys(data.mistakeStats).filter(id => data.mistakeStats[id].reviewStatus === 'familiar').length, 200);
+    assert.equal(data.mistakeStats['word-0'].practiceCount, 1);
+    const retry = practiceAnswer('large-round:0', { id: 'word-0', isCorrect: true });
+    assert.equal(getMistakeNotebookUpdates(data, retry), null);
+    assert.equal(data.mistakeStats['word-0'].practiceCount, 1);
+});
+
+test('逐題儲存只接受一筆完整且有有效時間的作答', () => {
+    const data = { mistakeStats: { apple: entry() } };
+    for (const result of [
+        { sessionId: 'round', answers: [], completedAt: FIRST_AT },
+        { sessionId: 'round', answers: [{ id: 'apple', isCorrect: true }, { id: 'apple', isCorrect: false }], completedAt: FIRST_AT },
+        { sessionId: 'round', answers: [{ id: 'apple' }], completedAt: FIRST_AT },
+        { sessionId: 'round', answers: [{ id: 'apple', isCorrect: true }], completedAt: 'invalid' }
+    ]) assert.throws(() => getMistakeNotebookUpdates(data, { type: 'practice-answer', result }));
 });
 
 test('從最新資料累加且不重建已刪除單字，其他裝置新增項目完整保留', () => {

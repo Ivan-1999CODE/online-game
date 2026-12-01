@@ -10,6 +10,20 @@ import {
 // entries are not overwritten by an older notebook snapshot.
 export const getMistakeNotebookUpdates = (data, change) => {
     const stats = data.mistakeStats || {};
+    if (change.type === 'practice-answer') {
+        const result = change.result;
+        const answer = result?.answers?.[0];
+        if (!result?.sessionId || !result.completedAt || !Number.isFinite(Date.parse(result.completedAt))
+            || !Array.isArray(result.answers) || result.answers.length !== 1
+            || answer?.id == null || !String(answer.id).trim() || typeof answer.isCorrect !== 'boolean') {
+            throw new Error('單題練習紀錄不完整，請重新作答。');
+        }
+        const mistakeStats = applyMistakePractice(stats, result);
+        // The entry itself records the latest answer ID and time. A retry or an
+        // older answer needs no write and does not grow the legacy session ledger.
+        if (mistakeStats[String(answer.id)] === stats[String(answer.id)]) return null;
+        return { mistakeStats };
+    }
     if (change.type === 'practice') {
         const result = change.result;
         if (!result?.sessionId || !Array.isArray(result.answers)) {

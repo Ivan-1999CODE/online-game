@@ -51,7 +51,7 @@ function Pronunciation({ entry }) {
         aria-label={`播放 ${entry.word} 發音`}><Volume2 size={17} /></button>;
 }
 
-function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice, onReviewStatusChange }) {
+function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice }) {
     const [index, setIndex] = useState(0);
     const [answer, setAnswer] = useState('');
     const [feedback, setFeedback] = useState(null);
@@ -59,24 +59,18 @@ function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice, o
     const [finished, setFinished] = useState(false);
     const [saveState, setSaveState] = useState('idle');
     const [saveError, setSaveError] = useState('');
-    const [selectedIds, setSelectedIds] = useState([]);
-    const [markedIds, setMarkedIds] = useState([]);
-    const [markBusy, setMarkBusy] = useState(false);
-    const [markError, setMarkError] = useState('');
     const [notice, setNotice] = useState('');
     const [showQuit, setShowQuit] = useState(false);
     const answerLock = useRef(false);
     const saveLock = useRef(false);
     const savePracticeRef = useRef(onSavePractice);
-    const markLock = useRef(false);
     const submission = useRef(null);
     const headingRef = useRef(null);
     const contentRef = useRef(null);
     const question = run.questions[index];
     const correctRows = run.questions.filter(q => answers.some(item => item.id === q.target.id && item.isCorrect));
     const wrongRows = run.questions.filter(q => answers.some(item => item.id === q.target.id && !item.isCorrect));
-    const remainingCorrect = correctRows.filter(q => !markedIds.includes(q.target.id));
-    const busy = saveState === 'saving' || markBusy;
+    const busy = saveState === 'saving';
 
     useEffect(() => {
         headingRef.current?.focus();
@@ -89,16 +83,6 @@ function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice, o
         savePracticeRef.current = onSavePractice;
     }, [onSavePractice]);
 
-    const recordAnswer = value => {
-        if (answerLock.current || feedback || finished || showQuit) return;
-        answerLock.current = true;
-        const isCorrect = isPracticeAnswerCorrect(question, value);
-        setAnswer(value);
-        setFeedback({ isCorrect });
-        setAnswers(previous => [...previous, { id: question.target.id, isCorrect }]);
-        playSound(isCorrect ? 'correct' : 'wrong');
-    };
-
     const saveResults = useCallback(async payload => {
         if (saveLock.current) return;
         saveLock.current = true;
@@ -106,54 +90,59 @@ function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice, o
         setSaveError('');
         try {
             if (!savePracticeRef.current) throw new Error('missing-save-handler');
-            await savePracticeRef.current(payload);
+            const savedStats = await savePracticeRef.current(payload);
+            const currentAnswer = payload.answers[0];
+            const savedEntry = savedStats?.[String(currentAnswer.id)];
+            if (savedStats && (savedEntry?.lastPracticeSessionId !== payload.sessionId
+                || savedEntry.lastPracticeCorrect !== currentAnswer.isCorrect
+                || savedEntry.reviewStatus !== (currentAnswer.isCorrect ? 'familiar' : 'pending'))) {
+                setSaveState('stale');
+                setSaveError('這題的紀錄已在其他地方更新，請返回筆記本查看最新狀態後再練習。');
+                return;
+            }
             setSaveState('saved');
         } catch {
             setSaveState('error');
-            setSaveError('練習結果尚未儲存。請確認連線後重試，單字仍保留在筆記本。');
+            setSaveError('這題尚未儲存，請確認連線後重試。先前已儲存的題目仍會保留。');
         } finally { saveLock.current = false; }
     }, []);
 
-    // One selection per question, then advance automatically. The latest render
-    // includes the final answer; cleanup pauses on the quit dialog and cancels
-    // advancement when this run is unmounted.
+    const recordAnswer = value => {
+        if (answerLock.current || feedback || finished || showQuit) return;
+        answerLock.current = true;
+        const isCorrect = isPracticeAnswerCorrect(question, value);
+        const result = { id: question.target.id, isCorrect };
+        const payload = {
+            sessionId: `${run.id}:${index}`,
+            answers: [result],
+            completedAt: new Date().toISOString()
+        };
+        submission.current = payload;
+        setAnswer(value);
+        setFeedback({ isCorrect });
+        setAnswers(previous => [...previous, result]);
+        saveResults(payload);
+        playSound(isCorrect ? 'correct' : 'wrong');
+    };
+
+    // Each answer is saved before advancing. Closing the exit dialog resumes
+    // the timer, while a failed save keeps the same answer available to retry.
     useEffect(() => {
-        if (!feedback || finished || showQuit) return;
+        if (!feedback || finished || showQuit || saveState !== 'saved') return;
         const timer = setTimeout(() => {
             if (index < run.questions.length - 1) {
                 setIndex(current => current + 1);
                 setAnswer('');
                 setFeedback(null);
+                setSaveState('idle');
+                submission.current = null;
                 answerLock.current = false;
                 return;
             }
-            if (submission.current) return;
-            const payload = { sessionId: run.id, answers, completedAt: new Date().toISOString() };
-            submission.current = payload;
-            setSelectedIds(answers.filter(item => item.isCorrect).map(item => item.id));
             setFinished(true);
-            saveResults(payload);
         }, 650);
         return () => clearTimeout(timer);
-    }, [feedback, finished, showQuit, index, answers, run, saveResults]);
-
-    const markFamiliar = async () => {
-        if (markLock.current || saveState !== 'saved' || selectedIds.length === 0) return;
-        markLock.current = true;
-        setMarkBusy(true); setMarkError(''); setNotice('');
-        const requestedIds = [...selectedIds];
-        try {
-            if (!onReviewStatusChange) throw new Error('missing-review-handler');
-            const result = await onReviewStatusChange(requestedIds, 'familiar', { correctSessionId: run.id });
-            const updatedIds = Array.isArray(result?.updatedIds) ? result.updatedIds : requestedIds;
-            setMarkedIds(previous => [...new Set([...previous, ...updatedIds])]);
-            setSelectedIds(previous => previous.filter(id => !updatedIds.includes(id)));
-            setNotice(updatedIds.length ? `已將 ${updatedIds.length} 筆單字標記為已熟悉。` : '這些單字的紀錄已更新，請返回筆記本查看最新狀態。');
-        } catch (error) {
-            setMarkError(error?.message?.startsWith('部分單字')
-                ? error.message : '尚未標記成功，請確認連線後再試。');
-        } finally { markLock.current = false; setMarkBusy(false); }
-    };
+    }, [feedback, finished, showQuit, index, run, saveState]);
 
     const retryWrong = () => {
         const entries = wrongRows.map(q => ({ ...q.target, ...mistakeStats[q.target.id], id: q.target.id }))
@@ -164,7 +153,7 @@ function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice, o
 
     const handleBack = () => {
         if (busy) return;
-        if (finished && saveState === 'saved') onBack();
+        if (finished) onBack();
         else setShowQuit(true);
     };
 
@@ -207,38 +196,27 @@ function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice, o
                     {feedback && <p className={`break-words font-bold ${feedback.isCorrect ? 'text-teal-300' : 'text-red-300'}`}>
                         {feedback.isCorrect ? '答對了！' : `正確答案：${question.mode === 'spelling' ? question.target.word : question.target.chinese}`}
                     </p>}
+                    {feedback && saveState === 'saving' && <p className="mt-2 text-xs text-gray-300">正在儲存這題的結果…</p>}
+                    {feedback && (saveState === 'error' || saveState === 'stale') && <div role="alert" className="mt-2 rounded border border-red-700 bg-red-950/40 p-3 text-sm text-red-200">
+                        <p>{saveError}</p>
+                        {saveState === 'error' && <button className={`${neutralButton} mt-2`} onClick={() => saveResults(submission.current)}>重試儲存</button>}
+                    </div>}
                 </div>
             </> : <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-3 text-center">
                     <div className="rounded border border-teal-800 bg-teal-950/50 p-3"><p className="text-2xl font-bold text-teal-300">{correctRows.length}</p><p className="text-sm text-teal-100">本次答對</p></div>
                     <div className="rounded border border-red-800 bg-red-950/40 p-3"><p className="text-2xl font-bold text-red-300">{wrongRows.length}</p><p className="text-sm text-red-100">仍需複習</p></div>
                 </div>
-                <p className="text-sm leading-relaxed text-gray-300">所有單字都已保留。你可以將這次答對、也確定記住的單字標記為「已熟悉」。</p>
-                <div role="status" className="text-xs text-gray-400">{saveState === 'saving' ? '正在儲存練習結果…' : saveState === 'saved' ? '練習結果已儲存' : ''}</div>
-                {saveError && <div role="alert" className="rounded border border-red-700 bg-red-950/40 p-3 text-sm text-red-200">
-                    <p>{saveError}</p><button className={`${neutralButton} mt-2`} disabled={busy} onClick={() => saveResults(submission.current)}>重試儲存</button>
-                </div>}
+                <p className="text-sm leading-relaxed text-gray-300">這次答對的單字已自動標為已熟悉，答錯的仍會留在待複習清單。</p>
                 {correctRows.length > 0 && <section className="rounded border border-gray-700 bg-gray-900 p-3">
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-teal-200">本次答對的單字</h3>
-                        {remainingCorrect.length > 0 && <button className="rounded p-1 text-xs text-teal-300 underline focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:opacity-40"
-                            disabled={busy || saveState !== 'saved'} onClick={() => setSelectedIds(selectedIds.length === remainingCorrect.length ? [] : remainingCorrect.map(q => q.target.id))}>
-                            {selectedIds.length === remainingCorrect.length ? '取消全選' : '全選'}
-                        </button>}
-                    </div>
+                    <h3 className="mb-2 text-sm font-bold text-teal-200">本次答對的單字</h3>
                     <div className="divide-y divide-gray-800">
-                        {correctRows.map(({ target }) => <label key={target.id} className="flex cursor-pointer items-start gap-3 py-3">
-                            <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-teal-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
-                                checked={selectedIds.includes(target.id) || markedIds.includes(target.id)} disabled={busy || saveState !== 'saved' || markedIds.includes(target.id)}
-                                onChange={event => setSelectedIds(previous => event.target.checked ? [...previous, target.id] : previous.filter(id => id !== target.id))} />
+                        {correctRows.map(({ target }) => <div key={target.id} className="flex items-start gap-3 py-3">
+                            <CheckCircle size={17} className="mt-0.5 shrink-0 text-emerald-400" />
                             <span className="min-w-0 flex-1"><span className="block break-words text-sm text-white">{target.word}</span><span className="block break-words text-xs text-gray-400">{target.chinese}</span></span>
-                            {markedIds.includes(target.id) && <span className="shrink-0 text-xs text-teal-300">已熟悉</span>}
-                        </label>)}
+                            <span className="shrink-0 text-xs text-teal-300">已熟悉</span>
+                        </div>)}
                     </div>
-                    <button className={`${primaryButton} mt-2 w-full`} disabled={busy || saveState !== 'saved' || selectedIds.length === 0} onClick={markFamiliar}>
-                        {markBusy ? '正在標記…' : `標記為已熟悉（${selectedIds.length}）`}
-                    </button>
-                    {markError && <p role="alert" className="mt-2 text-sm text-red-300">{markError}</p>}
                 </section>}
                 {wrongRows.length > 0 && <section className="rounded border border-gray-700 bg-gray-900 p-3">
                     <h3 className="mb-2 text-sm font-bold text-red-200">需要再練的單字</h3>
@@ -251,8 +229,9 @@ function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice, o
                 <button className={`${neutralButton} w-full`} disabled={busy} onClick={handleBack}>返回筆記本</button>
             </div>}
         </div>
-        {showQuit && <ConfirmDialog title={finished ? '離開尚未儲存的結果？' : '先結束這次練習？'} onCancel={() => setShowQuit(false)} onConfirm={onBack} confirmLabel="返回筆記本">
-            <p>{finished ? '這次作答結果尚未儲存，離開後無法從此處重試儲存。' : '這次練習尚未完成，離開後不會儲存這次的作答結果。'}筆記本中的單字都會保留。</p>
+        {showQuit && <ConfirmDialog title="先結束這次練習？" onCancel={() => setShowQuit(false)} onConfirm={onBack} confirmLabel="返回筆記本">
+            <p>{saveState === 'error' ? '目前這題尚未儲存，離開會失去這題的作答結果。' : saveState === 'stale'
+                ? '目前這題未套用到筆記本，返回後請查看最新狀態。' : '已完成的題目已逐題儲存，答對的單字會顯示綠勾。'}尚未作答的單字和先前的錯題紀錄都會保留。</p>
         </ConfirmDialog>}
     </div>;
 }
@@ -297,7 +276,7 @@ export default function MistakeNotebook({ onBack, mistakeStats = {}, onClearFami
     };
 
     if (run) return <MistakePractice key={run.id} run={run} mistakeStats={mistakeStats} onBack={() => setRun(null)} onRetry={startPractice}
-        onSavePractice={onSavePractice} onReviewStatusChange={onReviewStatusChange} />;
+        onSavePractice={onSavePractice} />;
 
     return <div className="relative flex h-full min-h-0 flex-col bg-gray-950 text-gray-100" style={{ colorScheme: 'dark' }}>
         <header className="shrink-0 border-b-2 border-red-900 bg-gradient-to-b from-red-950 to-gray-950 p-3">
@@ -321,6 +300,7 @@ export default function MistakeNotebook({ onBack, mistakeStats = {}, onClearFami
                     <RefreshCw size={16} />開始練習（{pendingEntries.length} 個單字）
                 </button>
                 <p className="mt-2 text-xs text-gray-400">範圍：{scopeLabel}・{unitLabel}，已熟悉的單字會略過。</p>
+                <p className="mt-1 text-xs text-gray-400">每題答完就會儲存；答對會自動變成綠勾。</p>
                 <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-emerald-300"><CheckCircle size={14} className="mt-0.5 shrink-0" />綠勾表示已熟悉，點一下可重新加入練習。</p>
                 {entries.length > 0 && pendingEntries.length === 0 && <p className="mt-2 text-sm text-teal-200">這個範圍的單字都已熟悉！紀錄會繼續保留在下方。</p>}
             </div>

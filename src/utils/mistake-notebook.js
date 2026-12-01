@@ -82,6 +82,10 @@ export const applyMistakePractice = (stats = {}, { sessionId, answers = [], comp
         seen.add(id);
         const previous = next[id];
         if (!previous || previous.lastPracticeSessionId === sessionId) continue;
+        // A delayed result must not undo a newer practice or wrong answer.
+        const completedTime = Date.parse(completedAt);
+        if (Date.parse(previous.lastPracticedAt) > completedTime
+            || Date.parse(previous.lastWrongAt) > completedTime) continue;
         next[id] = {
             ...previous,
             practiceCount: count(previous.practiceCount) + 1,
@@ -89,12 +93,15 @@ export const applyMistakePractice = (stats = {}, { sessionId, answers = [], comp
             lastPracticedAt: completedAt,
             lastPracticeCorrect: answer.isCorrect,
             lastPracticeSessionId: sessionId,
-            ...(!answer.isCorrect ? {
+            ...(answer.isCorrect ? {
+                reviewStatus: 'familiar',
+                familiarAt: completedAt
+            } : {
                 count: count(previous.count) + 1,
                 reviewStatus: 'pending',
                 familiarAt: null,
                 lastWrongAt: completedAt
-            } : {})
+            })
         };
     }
     return next;

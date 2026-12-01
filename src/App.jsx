@@ -7216,7 +7216,7 @@ const App = () => {
 
     const handleClearFamiliarMistakes = (scope, unit, ids) => commitMistakeChange({ type: 'clear-familiar', scope, unit, ids });
     const handleRemoveMistake = id => commitMistakeChange({ type: 'remove', ids: [id] });
-    const handleSaveMistakePractice = result => commitMistakeChange({ type: 'practice', result });
+    const handleSaveMistakePractice = result => commitMistakeChange({ type: 'practice-answer', result });
     const handleMistakeReviewStatus = (ids, status, options = {}) => commitMistakeChange({
         type: 'status', ids, status, correctSessionId: options.correctSessionId,
         changedAt: new Date().toISOString()
@@ -7622,7 +7622,7 @@ const PhraseLibraryPreviewLab = () => {
             onBack={() => setScreen('map')}
             mistakeStats={previewPhraseMistakes}
             optionPool={PHRASE_GROUPS.flatMap(group => group.phrases)}
-            onSavePractice={result => handlePreviewNotebookChange({ type: 'practice', result })}
+            onSavePractice={result => handlePreviewNotebookChange({ type: 'practice-answer', result })}
             onReviewStatusChange={(ids, status, options = {}) => handlePreviewNotebookChange({
                 type: 'status', ids, status, correctSessionId: options.correctSessionId,
                 changedAt: new Date().toISOString()

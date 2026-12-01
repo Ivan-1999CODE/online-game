@@ -82,13 +82,14 @@ test('相同英文、中文、近義詞與重複干擾選項均排除', () => {
     assert.equal(isPracticeAnswerCorrect(question, 'outside'), false);
 });
 
-test('答對保留舊錯題與狀態，僅記錄成果；答錯恢復待複習', () => {
+test('答對立即變成已熟悉並保留舊錯題次數；答錯恢復待複習', () => {
     const next = applyMistakePractice(stats, {
         sessionId: 'session-1', completedAt: '2026-11-09T01:00:00Z',
         answers: [{ id: 'second', isCorrect: true }, { id: 'learned', isCorrect: false }]
     });
     assert.equal(next.second.count, 2);
-    assert.equal(next.second.reviewStatus, undefined);
+    assert.equal(next.second.reviewStatus, 'familiar');
+    assert.equal(next.second.familiarAt, '2026-11-09T01:00:00Z');
     assert.equal(next.second.practiceCount, 1);
     assert.equal(next.second.practiceCorrectCount, 1);
     assert.equal(next.second.lastPracticeCorrect, true);
@@ -99,6 +100,36 @@ test('答對保留舊錯題與狀態，僅記錄成果；答錯恢復待複習',
     assert.equal(stats.learned.reviewStatus, 'familiar');
     assert.equal(stats.second.practiceCount, undefined);
     assert.equal(next.first, stats.first);
+});
+
+test('延遲送達的舊結果不覆蓋較新的答對或答錯', () => {
+    const firstAt = '2026-11-09T01:00:00Z';
+    const secondAt = '2026-11-09T02:00:00Z';
+    const newerCorrect = applyMistakePractice(stats, {
+        sessionId: 'new-correct', completedAt: secondAt,
+        answers: [{ id: 'first', isCorrect: true }]
+    });
+    const delayedWrong = applyMistakePractice(newerCorrect, {
+        sessionId: 'old-wrong', completedAt: firstAt,
+        answers: [{ id: 'first', isCorrect: false }]
+    });
+    assert.deepEqual(delayedWrong, newerCorrect);
+
+    const newerWrong = applyMistakePractice(stats, {
+        sessionId: 'new-wrong', completedAt: secondAt,
+        answers: [{ id: 'first', isCorrect: false }]
+    });
+    const delayedCorrect = applyMistakePractice(newerWrong, {
+        sessionId: 'old-correct', completedAt: firstAt,
+        answers: [{ id: 'first', isCorrect: true }]
+    });
+    assert.deepEqual(delayedCorrect, newerWrong);
+
+    const wrongInAnotherGame = { ...stats, first: { ...stats.first, lastWrongAt: secondAt, reviewStatus: 'pending' } };
+    assert.deepEqual(applyMistakePractice(wrongInAnotherGame, {
+        sessionId: 'old-game', completedAt: firstAt,
+        answers: [{ id: 'first', isCorrect: true }]
+    }), wrongInAnotherGame);
 });
 
 test('儲存重試與重複答案不重複計數，也不復活已刪除單字', () => {
@@ -129,7 +160,7 @@ test('批次已熟悉僅允許指定回合答對的單字，其他課別與答�
     assert.equal(marked.deleted, undefined);
     assert.deepEqual(ids(selectMistakes(marked)), ['second']);
     const stale = setMistakeReviewStatus(practiced, ['first'], 'familiar', 'later', { correctSessionId: 'older' });
-    assert.equal(stale.first.reviewStatus, undefined);
+    assert.equal(stale.first.familiarAt, '2026-11-09T01:00:00Z');
 });
 
 test('其他回合新答錯的紀錄，不能被舊結果頁重新標記為已熟悉', () => {

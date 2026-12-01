@@ -4,7 +4,8 @@ import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import { loadQuizComponents } from '../../scripts/test-helpers/load-quiz-components.mjs';
 import { createSeededRandom } from './phrase-library.js';
-import { buildMistakePracticeQuestions } from './mistake-notebook.js';
+import { buildMistakePracticeQuestions, selectMistakes } from './mistake-notebook.js';
+import { getMistakeNotebookUpdates } from './mistake-notebook-service.js';
 import { selectQuizOptions } from '../constants/quizOptionRules.js';
 
 const { BattleMode, StudyMode, PhraseGroupStudy, MistakePractice, audioCalls } = await loadQuizComponents();
@@ -213,39 +214,54 @@ const practiceRun = (count = 2) => ({ id: 'practice-1', label: '一般・Unit 1'
 const practiceAnswer = renderer => buttons(renderer).find(node => textOf(node).startsWith('A.'));
 const practiceProgress = renderer => renderer.root.findByType('header').findAllByType('span').map(textOf).find(text => /^\d+ \/ \d+$/.test(text));
 
-test('mistake practice advances at 650ms despite new save callback at 400ms', t => {
+test('mistake practice saves each answer immediately and advances at 650ms despite a new save callback', async t => {
     const clock = setup(t);
-    const props = { run: practiceRun(), mistakeStats: {}, onSavePractice() {}, onBack() {}, onRetry() {} };
+    const saved = [];
+    const props = { run: practiceRun(), mistakeStats: {}, onSavePractice: value => { saved.push(value); }, onBack() {}, onRetry() {} };
     const renderer = clock.mount(React.createElement(MistakePractice, props));
     click(practiceAnswer(renderer));
+    await act(async () => {});
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].sessionId, 'practice-1:0');
+    assert.deepEqual(saved[0].answers, [{ id: 'word-0', isCorrect: true }]);
+    assert.ok(!Number.isNaN(Date.parse(saved[0].completedAt)));
     clock.tick(400);
-    act(() => renderer.update(React.createElement(MistakePractice, { ...props, onSavePractice() {} })));
+    act(() => renderer.update(React.createElement(MistakePractice, { ...props, onSavePractice: value => { saved.push(value); } })));
     clock.tick(250);
     assert.equal(practiceProgress(renderer), '2 / 2');
+    click(practiceAnswer(renderer));
+    await act(async () => {});
+    assert.equal(saved.length, 2);
+    assert.equal(saved[1].sessionId, 'practice-1:1');
+    assert.deepEqual(saved[1].answers, [{ id: 'word-1', isCorrect: false }]);
 });
 
-test('last mistake answer saves once at 650ms using the latest callback', async t => {
+test('last mistake answer saves once immediately using the latest callback', async t => {
     const clock = setup(t);
     const oldCalls = [], latestCalls = [];
-    const props = { run: practiceRun(1), mistakeStats: {}, onSavePractice: value => oldCalls.push(value), onBack() {}, onRetry() {} };
+    const props = { run: practiceRun(1), mistakeStats: {}, onSavePractice: value => { oldCalls.push(value); }, onBack() {}, onRetry() {} };
     const renderer = clock.mount(React.createElement(MistakePractice, props));
-    click(practiceAnswer(renderer)); clock.tick(400);
-    act(() => renderer.update(React.createElement(MistakePractice, { ...props, onSavePractice: value => latestCalls.push(value) })));
-    await act(async () => t.mock.timers.tick(250));
+    act(() => renderer.update(React.createElement(MistakePractice, { ...props, onSavePractice: value => { latestCalls.push(value); } })));
+    click(practiceAnswer(renderer));
+    await act(async () => {});
     assert.equal(oldCalls.length, 0);
     assert.equal(latestCalls.length, 1);
-    clock.tick(1000);
+    assert.equal(latestCalls[0].sessionId, 'practice-1:0');
+    assert.deepEqual(latestCalls[0].answers, [{ id: 'word-0', isCorrect: true }]);
+    await act(async () => t.mock.timers.tick(650));
     assert.equal(latestCalls.length, 1);
 });
 
-test('mistake practice still pauses automatic advancement while exit confirmation is open', t => {
+test('mistake practice still pauses automatic advancement while exit confirmation is open', async t => {
     const clock = setup(t);
     const previousDocument = globalThis.document;
     globalThis.document = { activeElement: null };
     t.after(() => { globalThis.document = previousDocument; });
     const props = { run: practiceRun(), mistakeStats: {}, onSavePractice() {}, onBack() {}, onRetry() {} };
     const renderer = clock.mount(React.createElement(MistakePractice, props));
-    click(practiceAnswer(renderer)); clock.tick(400);
+    click(practiceAnswer(renderer));
+    await act(async () => {});
+    clock.tick(400);
     click(buttons(renderer).find(node => node.props['aria-label'] === '返回錯題筆記本'));
     clock.tick(1000);
     assert.equal(practiceProgress(renderer), '1 / 2');
@@ -261,12 +277,75 @@ test('failed mistake save retries with the latest callback and the same submissi
         onSavePractice: value => { failedPayload = value; throw new Error('offline'); } };
     const renderer = clock.mount(React.createElement(MistakePractice, props));
     click(practiceAnswer(renderer));
-    await act(async () => t.mock.timers.tick(650));
+    await act(async () => {});
+    assert.equal(failedPayload.sessionId, 'practice-1:0');
+    assert.deepEqual(failedPayload.answers, [{ id: 'word-0', isCorrect: true }]);
     assert.ok(button(renderer, '重試儲存'));
-    act(() => renderer.update(React.createElement(MistakePractice, { ...props, onSavePractice: value => retried.push(value) })));
+    clock.tick(650);
+    assert.equal(practiceProgress(renderer), '1 / 1');
+    act(() => renderer.update(React.createElement(MistakePractice, { ...props, onSavePractice: value => { retried.push(value); } })));
     await act(async () => button(renderer, '重試儲存').props.onClick());
     assert.equal(retried.length, 1);
     assert.equal(retried[0], failedPayload);
+    clock.tick(650);
+    assert.equal(practiceProgress(renderer), '1 / 1');
+});
+
+test('partly completed mistake practice keeps saved correct words familiar after leaving', async t => {
+    const clock = setup(t);
+    const previousDocument = globalThis.document;
+    globalThis.document = { activeElement: null };
+    t.after(() => { globalThis.document = previousDocument; });
+    let data = { mistakeStats: Object.fromEntries(words.slice(0, 2).map(word => [word.id, {
+        word: word.word, chinese: word.chinese, source: 'main', gameUnitId: 1, count: 1
+    }])) };
+    let returned = false;
+    const props = { run: practiceRun(), mistakeStats: data.mistakeStats, onBack: () => { returned = true; }, onRetry() {},
+        onSavePractice: result => {
+            data = { ...data, ...getMistakeNotebookUpdates(data, { type: 'practice-answer', result }) };
+            return data.mistakeStats;
+        } };
+    const renderer = clock.mount(React.createElement(MistakePractice, props));
+    click(practiceAnswer(renderer));
+    await act(async () => {});
+    act(() => renderer.update(React.createElement(MistakePractice, { ...props, mistakeStats: data.mistakeStats })));
+    clock.tick(650);
+    assert.equal(practiceProgress(renderer), '2 / 2');
+    click(buttons(renderer).find(node => node.props['aria-label'] === '返回錯題筆記本'));
+    click(button(renderer, '返回筆記本'));
+    assert.equal(returned, true);
+    assert.deepEqual(selectMistakes(data.mistakeStats, { status: 'familiar' }).map(entry => entry.id), ['word-0']);
+    assert.deepEqual(selectMistakes(data.mistakeStats, { status: 'pending' }).map(entry => entry.id), ['word-1']);
+});
+
+test('stale saved mistake answer stays on its question and can return to the notebook', async t => {
+    const clock = setup(t);
+    const previousDocument = globalThis.document;
+    globalThis.document = { activeElement: null };
+    t.after(() => { globalThis.document = previousDocument; });
+    const saved = [];
+    let returned = false;
+    const staleStats = { 'word-0': {
+        word: 'word0', chinese: '中文0', count: 1, gameUnitId: 1,
+        reviewStatus: 'pending', lastPracticeSessionId: 'another-run:0'
+    } };
+    const renderer = clock.mount(React.createElement(MistakePractice, {
+        run: practiceRun(), mistakeStats: staleStats,
+        onSavePractice: payload => { saved.push(payload); return staleStats; },
+        onBack: () => { returned = true; }, onRetry() {}
+    }));
+    click(practiceAnswer(renderer));
+    await act(async () => {});
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].sessionId, 'practice-1:0');
+    assert.ok(textOf(renderer.toJSON()).includes('紀錄已在其他地方更新'));
+    assert.equal(button(renderer, '重試儲存'), undefined);
+    clock.tick(1000);
+    assert.equal(practiceProgress(renderer), '1 / 2');
+    assert.equal(textOf(renderer.toJSON()).includes('已熟悉'), false);
+    click(buttons(renderer).find(node => node.props['aria-label'] === '返回錯題筆記本'));
+    click(button(renderer, '返回筆記本'));
+    assert.equal(returned, true);
 });
 
 test('mistake spelling preserves typed input during parent rerenders', t => {

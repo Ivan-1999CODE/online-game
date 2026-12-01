@@ -40,7 +40,7 @@ export default function MistakeNotebookPreview() {
         <div className="relative h-[min(760px,90dvh)] min-h-[420px] overflow-hidden rounded-lg border-4 border-gray-700">
             <MistakeNotebook mistakeStats={data.mistakeStats} onBack={() => {}}
                 optionPool={Object.entries(initialMistakes).map(([id, item]) => ({ ...item, id }))}
-                onSavePractice={result => change({ type: 'practice', result })}
+                onSavePractice={result => change({ type: 'practice-answer', result })}
                 onReviewStatusChange={(ids, status, options = {}) => change({
                     type: 'status', ids, status, correctSessionId: options.correctSessionId,
                     changedAt: new Date().toISOString()
