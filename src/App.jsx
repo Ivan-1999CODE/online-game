@@ -58,7 +58,7 @@ import {
     fillArenaGroupForDisplay,
     maskArenaName as maskStudentName
 } from './utils/arena-simulations';
-import { ARENA_V2_START, isArenaV2Week, getArenaWeeklyScoringVersion, getArenaScoringRuleLabel, getArenaRoundScore, getArenaWeeklyStats, getArenaHistory, arenaWeekRange, arenaDateKey, makeArenaAttempt } from './utils/arena-scoring';
+import { isArenaV2Week, getArenaWeeklyScoringVersion, getArenaScoringRuleLabel, getArenaRoundScore, getArenaWeeklyStats, getArenaHistory, arenaWeekRange } from './utils/arena-scoring';
 import { arenaNow, synchronizeArenaSession, saveArenaAttempt, publishArenaSummary, touchArenaActivity, saveLearningUpdates } from './utils/arena-session-service';
 
 // --- Pixel Art SVGs ---
@@ -5913,13 +5913,6 @@ const BattleMode = ({ quizData, optionPool = null, isBoss, isChallenge = false, 
         }
         const arenaCleared = status === 'victory' && (!(isPhrase || isBoss || requiresPassingGrade) || ['S', 'A', 'B'].includes(rankData.rank));
         const arenaScore = getArenaRoundScore({ score, plannedQuestions: questions.length, completed: arenaCleared });
-        const roundTime = completedAtRef.current ?? arenaNow();
-        const roundRange = arenaWeekRange(roundTime);
-        const draftAttempt = makeArenaAttempt({ sessionId, score, plannedQuestions: questions.length,
-            completed: status === 'victory', arenaCleared, battleLog }, { completedAtMs: roundTime });
-        const beforeStats = getArenaWeeklyStats(Object.values(arenaHistory), roundRange);
-        const afterStats = getArenaWeeklyStats(Object.values({ ...arenaHistory, [sessionId]: draftAttempt }), roundRange);
-        const dayScore = stats => stats.daily.find(day => day.date === arenaDateKey(roundTime))?.score || 0;
 
         const ranks = isPhrase ? [
             { label: 'S', min: 100, color: 'text-yellow-300' },
@@ -5935,39 +5928,37 @@ const BattleMode = ({ quizData, optionPool = null, isBoss, isChallenge = false, 
         ];
 
         return (
-            <div className="flex flex-col h-full text-center relative overflow-hidden">
+            <div className="flex flex-col h-full text-center relative overflow-y-auto">
                 <div className={`absolute inset-0 ${rankData.bg} opacity-10 animate-pulse`}></div>
 
                 {/* 頂部結果區域 */}
-                <div className="flex-shrink-0 pt-4 px-4 z-10">
-                    <div className="flex flex-col items-center gap-2 w-full max-w-xs mx-auto">
+                <div className="flex-shrink-0 pt-2 px-4 z-10">
+                    <div className="flex flex-col items-center gap-1 w-full max-w-xs mx-auto">
                         {status === 'victory' ? (
                             <>
-                                <Award size={48} className="text-rpg-accent animate-bounce-pixel" />
-                                <h2 className="font-pixel text-xl text-white">{rankData.title}</h2>
-                                <div className={`font-pixel text-4xl ${rankData.color} text-shadow`}>{isPhrase ? `CHECK ${rankData.rank || '-'}` : `RANK ${rankData.rank}`}</div>
+                                <div className="flex items-center justify-center gap-2">
+                                    <Award size={24} className="text-rpg-accent animate-bounce-pixel shrink-0" />
+                                    <h2 className="font-pixel text-sm text-white">{rankData.title}</h2>
+                                </div>
+                                <div className={`font-pixel text-3xl ${rankData.color} text-shadow`}>{isPhrase ? `CHECK ${rankData.rank || '-'}` : `RANK ${rankData.rank}`}</div>
                             </>
                         ) : (
                             <>
-                                <Skull size={48} className="text-gray-500" />
-                                <h2 className="font-pixel text-lg text-white">DEFEATED...</h2>
+                                <div className="flex items-center justify-center gap-2">
+                                    <Skull size={24} className="text-gray-500 shrink-0" />
+                                    <h2 className="font-pixel text-lg text-white">DEFEATED...</h2>
+                                </div>
                             </>
                         )}
                         <p className="font-retro text-base text-rpg-panel border-t border-b border-gray-600 py-1 w-full">SCORE: {score} / {maxPossible}</p>
-                        <div className="font-retro text-xs text-cyan-200 mt-2 text-center" role="status">
-                            {arenaCleared
-                                ? `排行榜成績：${arenaScore} / 2000${questions.length === 10 ? '（10 題分數 × 2）' : ''}`
-                                : '未達通關條件，本回競技積分為 0；錯題仍會保存。'}
-                            <p>{getArenaScoringRuleLabel(roundRange.startMs)}</p>
-                            <p>請在本週結束前按下 CONTINUE 或 RETRY 儲存成績。</p>
-                            {isArenaV2Week(roundRange.startMs) && <p>本回儲存後：今日 +{dayScore(afterStats) - dayScore(beforeStats)} 分 · 本週 +{afterStats.score - beforeStats.score} 分</p>}
-                            {completedAtRef.current < ARENA_V2_START && <p>新版規則將於 10 月 19 日開始，當週聯賽沿用舊制。</p>}
-                        </div>
+                        <p className="font-retro text-sm text-cyan-200" role="status">
+                            排行榜成績 {arenaScore.toLocaleString()} / 2,000{!arenaCleared && '（未通關）'}
+                        </p>
 
                         {/* RANKING 表格 */}
                         <div className="w-full bg-black/50 border-2 border-rpg-border p-2 mt-1">
                             <h4 className="text-rpg-accent font-pixel text-[10px] mb-1">- RANKING -</h4>
-                            {isPhrase && <p className="font-retro text-xs text-gray-300 mb-1">評級依正確率；SCORE 依答題速度計分。</p>}
+                            {isPhrase && <p className="font-retro text-xs text-gray-300 mb-1">答對比例</p>}
                             <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-[10px] font-pixel">
                                 {ranks.map(r => {
                                     // 簡單模式評級上限 B：S/A 顯示為鎖定（拿不到）
@@ -5999,10 +5990,10 @@ const BattleMode = ({ quizData, optionPool = null, isBoss, isChallenge = false, 
                 </div>
 
                 {/* 戰鬥回顧區域 - 可捲動 */}
-                <div className="flex-1 overflow-hidden px-4 py-2 z-10">
+                <div className="flex-1 min-h-[160px] overflow-hidden px-4 py-2 z-10">
                     <div className="w-full max-w-xs mx-auto h-full flex flex-col">
                         <h4 className="text-rpg-accent font-pixel text-xs mb-2 flex-shrink-0 border-b border-gray-600 pb-1">⚔ BATTLE RECAP ⚔</h4>
-                        <div className="flex-1 overflow-y-auto bg-black/40 border-2 border-rpg-border rounded" style={{ maxHeight: '220px' }}>
+                        <div className="flex-1 min-h-0 overflow-y-auto bg-black/40 border-2 border-rpg-border rounded" aria-label="答題回顧">
                             <div className="p-2 space-y-2">
                                 {battleLog.map((log, idx) => (
                                     <div key={idx} className={`p-2 rounded border-l-4 ${log.isCorrect ? 'border-green-500 bg-green-900/30' : 'border-red-500 bg-red-900/30'}`}>
@@ -6047,7 +6038,7 @@ const BattleMode = ({ quizData, optionPool = null, isBoss, isChallenge = false, 
                 </div>
 
                 {/* 底部按鈕區域 */}
-                <div className="flex-shrink-0 p-4 z-10 w-full max-w-xs mx-auto">
+                <div className="flex-shrink-0 px-4 py-2 z-10 w-full max-w-xs mx-auto">
                     {saveError && <p role="alert" className="text-red-300 text-xs mb-2">{saveError}</p>}
                     <div className="flex gap-3">
                         <RPGButton

@@ -1,18 +1,25 @@
-import { ARENA_DAY_MS, ARENA_V2_START, arenaDateKey, arenaWeekRange } from './arena-scoring.js';
+import { ARENA_DAY_MS, ARENA_V2_START, arenaDateKey } from './arena-scoring.js';
+
+export const STUDENT_ONLINE_RETENTION_DAYS = 14;
 
 // The login and foreground-activity transactions both call this before replacing
 // the inactivity anchor. A previous anchor is evidence even on the first upgrade.
 export const recordStudentOnlineDay = (activity, nowMs) => {
     const today = arenaDateKey(nowMs);
-    const monday = arenaDateKey(arenaWeekRange(Math.max(nowMs, activity.anchorAt)).startMs);
+    // A delayed transaction may add an earlier day, but must not move the
+    // retention window backwards or discard a newer device's recorded day.
+    const latestMs = Math.max(nowMs, Number(activity.anchorAt) || nowMs);
+    const latestDay = arenaDateKey(latestMs);
+    const earliestDay = arenaDateKey(latestMs - (STUDENT_ONLINE_RETENTION_DAYS - 1) * ARENA_DAY_MS);
     const existing = activity.onlineDays;
     const dates = new Set(existing?.dates || []);
     if (activity.anchorAt > ARENA_V2_START) dates.add(arenaDateKey(activity.anchorAt));
     dates.add(today);
     const trackedFrom = existing?.trackedFrom || today;
     return {
-        trackedFrom: trackedFrom < monday ? monday : trackedFrom,
-        dates: [...dates].filter(date => date >= monday).sort()
+        trackedFrom: trackedFrom < earliestDay ? earliestDay : trackedFrom,
+        dates: [...dates].filter(date => typeof date === 'string'
+            && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= earliestDay && date <= latestDay).sort()
     };
 };
 
