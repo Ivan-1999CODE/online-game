@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { createSingleFlight, observeAuthStartup, getLoginErrorMessage, getDataLoadErrorMessage, LOGIN_STAGES } from './startup.js';
+import { createSingleFlight, observeAuthStartup, getLoginBrowser, getLoginErrorMessage, getDataLoadErrorMessage, LOGIN_STAGES } from './startup.js';
 import { createSessionId } from './session-id.js';
 
 test('duplicate login notifications share one pending load', async () => {
@@ -75,6 +75,20 @@ test('auth SDK errors are reported instead of leaving a spinner', () => {
     stop();
     assert.match(getLoginErrorMessage({ code: 'auth/popup-blocked' }), /彈出式視窗/);
     assert.match(getLoginErrorMessage(failure), /網路/);
+});
+
+test('login guidance distinguishes app browsers, Safari and Chrome', () => {
+    const appleWebKit = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+    const safari = `${appleWebKit} Version/18.5 Mobile/15E148 Safari/604.1`;
+    for (const app of ['Line/15.6.0', 'Instagram 379.0.0', '[FBAN/FB4A;FBAV/510.0]', 'FB_IAB/FB4A']) {
+        assert.equal(getLoginBrowser(`${safari} ${app}`), 'in-app');
+    }
+    assert.equal(getLoginBrowser('Mozilla/5.0 (Linux; Android 10; K; wv) Version/4.0 Chrome/134.0.0.0 Mobile Safari/537.36'), 'in-app');
+    assert.equal(getLoginBrowser(safari), 'safari');
+    assert.equal(getLoginBrowser('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.5 Safari/605.1.15'), 'safari');
+    assert.equal(getLoginBrowser(`${appleWebKit} CriOS/136.0.0.0 Mobile/15E148 Safari/604.1`), 'browser');
+    assert.equal(getLoginBrowser('Mozilla/5.0 (Linux; Android 10; K) Chrome/136.0.0.0 Mobile Safari/537.36'), 'browser');
+    assert.equal(getLoginBrowser(''), 'browser');
 });
 
 test('signed-in failures identify the failed data step without exposing raw account details', () => {

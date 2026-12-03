@@ -35,6 +35,16 @@ export const observeAuthStartup = ({ subscribe, onChange, onFailure, timeoutMs =
     };
 };
 
+export const getLoginBrowser = (userAgent = '') => {
+    if (/\b(?:Line|Instagram|FBAN|FBAV|FB_IAB)\b/i.test(userAgent) || /\bAndroid\b[^)]*;\s*wv\)/i.test(userAgent)) {
+        return 'in-app';
+    }
+    if (/\b(?:iPhone|iPad|iPod|Macintosh)\b/.test(userAgent) && /\bVersion\/[\d.]+\s+(?:Mobile\/\S+\s+)?Safari\//.test(userAgent)) {
+        return 'safari';
+    }
+    return 'browser';
+};
+
 export const getLoginErrorMessage = error => {
     switch (error?.code) {
         case 'auth/popup-blocked':

@@ -18,7 +18,7 @@ const MistakeNotebookPreview = import.meta.env.DEV
     ? React.lazy(() => import('./components/MistakeNotebookPreview.jsx')) : null;
 import ArenaScoreSummary from './components/ArenaScoreSummary.jsx';
 import LoadingScreen from './components/LoadingScreen.jsx';
-import { createSingleFlight, observeAuthStartup, getLoginErrorMessage, getDataLoadErrorMessage, LOGIN_STAGES } from './utils/startup';
+import { createSingleFlight, observeAuthStartup, getLoginBrowser, getLoginErrorMessage, getDataLoadErrorMessage, LOGIN_STAGES } from './utils/startup';
 import { assertArenaLoginStateUnchanged } from './utils/arena-login-state';
 import { shouldTouchStudentActivity } from './utils/student-online-days.js';
 import { createSessionId } from './utils/session-id';
@@ -621,8 +621,19 @@ const ProgressBar = ({ value, max, color = "bg-rpg-success", label = "HP" }) => 
 // --- Screens ---
 export const LoginScreen = ({ onRetry, errorMessage, canRetry }) => {
     const [submitting, setSubmitting] = useState(false);
-    const [loginError, setLoginError] = useState('');
+    const [loginFailure, setLoginFailure] = useState(null);
     const [slowLogin, setSlowLogin] = useState(false);
+    const [copyStatus, setCopyStatus] = useState('');
+    const manualUrl = useRef(null);
+    const userAgent = navigator.userAgent || '';
+    const browser = getLoginBrowser(userAgent);
+    const inAppBrowser = !canRetry && browser === 'in-app';
+    const appleDevice = /\b(?:iPhone|iPad|iPod|Macintosh)\b/.test(userAgent);
+    const mobileDevice = /\b(?:Android|iPhone|iPad|iPod)\b/.test(userAgent) || (appleDevice && navigator.maxTouchPoints > 1);
+    const browserName = browser !== 'safari' && appleDevice
+        ? 'Safari 或 Google Chrome'
+        : 'Google Chrome';
+
     useEffect(() => {
         if (!submitting) {
             setSlowLogin(false);
@@ -631,17 +642,33 @@ export const LoginScreen = ({ onRetry, errorMessage, canRetry }) => {
         const timer = setTimeout(() => setSlowLogin(true), 15000);
         return () => clearTimeout(timer);
     }, [submitting]);
-    const visibleError = loginError || errorMessage || (slowLogin
-        ? '請查看是否有 Google 登入視窗。若沒有出現，請允許此網站的彈出式視窗，或以 Chrome、Edge 開啟網址後重試。'
-        : '');
+
+    useEffect(() => {
+        if (copyStatus === 'manual') manualUrl.current?.scrollIntoView({ block: 'nearest' });
+    }, [copyStatus]);
+
+    const showWaitingHint = submitting && slowLogin && !loginFailure && !errorMessage;
+    const showPopupHelp = !canRetry && !inAppBrowser && (showWaitingHint || loginFailure?.code === 'auth/popup-blocked');
+    const message = inAppBrowser
+        ? `你目前在 App 內開啟網站。請複製網址，到 ${browserName} 的網址列貼上，再登入。`
+        : loginFailure?.message || errorMessage || (showWaitingHint
+            ? '先找 Google 登入視窗或分頁，有的話就選平常用的帳號。找不到時，請允許此網站開啟彈出式視窗。'
+            : '');
+    const actionClass = 'border-2 border-amber-300 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300';
+
+    const handleCopyUrl = async () => {
+        try {
+            await navigator.clipboard.writeText(window.location.href);
+            setCopyStatus('copied');
+        } catch {
+            setCopyStatus('manual');
+        }
+    };
+
     const handleGoogleLogin = async () => {
         if (submitting) return;
-        setLoginError('');
-        const userAgent = navigator.userAgent || '';
-        if (/Line|FBAN|FBAV|Instagram/i.test(userAgent)) {
-            setLoginError('請使用右上角選單，以 Chrome、Edge 或 Safari 開啟這個網址，再登入 Google。');
-            return;
-        }
+        setLoginFailure(null);
+        setCopyStatus('');
         setSubmitting(true);
         playSound('start');
         unlockAudio(); // Unlock audio context on user gesture
@@ -650,31 +677,94 @@ export const LoginScreen = ({ onRetry, errorMessage, canRetry }) => {
             await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
         } catch (error) {
             console.error("Login Failed:", error);
-            setLoginError(getLoginErrorMessage(error));
+            setLoginFailure({ code: error?.code, message: getLoginErrorMessage(error) });
         } finally {
             setSubmitting(false);
         }
     };
 
     return (
-        <div className="flex flex-col items-center justify-center h-full p-4 text-center bg-rpg-bg overflow-y-auto">
-            <div className="mb-4 relative shrink-0">
-                <Sword size={80} className="text-rpg-primary relative z-10" />
-            </div>
-            <h1 className="font-pixel text-4xl text-rpg-accent mb-2 text-shadow tracking-widest">ENGLISH<br />HERO</h1>
-            <p className="font-retro text-gray-300 mb-4 tracking-widest">PRESS START</p>
+        <div className="flex h-full flex-col overflow-y-auto bg-rpg-bg p-4 text-center">
+            <div className="my-auto flex w-full shrink-0 flex-col items-center">
+                <div className="mb-4 relative shrink-0">
+                    <Sword size={80} className="text-rpg-primary relative z-10" />
+                </div>
+                <h1 className="font-pixel text-4xl text-rpg-accent mb-2 text-shadow tracking-widest">ENGLISH<br />HERO</h1>
+                <p className="font-retro text-gray-300 mb-4 tracking-widest">PRESS START</p>
 
-            {canRetry
-                ? <p className="text-sm text-green-300">Google 帳號已登入</p>
-                : <RPGButton onClick={handleGoogleLogin} disabled={submitting} color="primary" className="w-full max-w-xs py-3 text-lg shrink-0">
-                    {submitting ? '等待 Google 登入…' : 'GOOGLE LOGIN'}
-                </RPGButton>}
-            {visibleError && <div role="alert" className="mt-4 max-w-xs text-sm text-amber-200 space-y-3">
-                <p>{visibleError}</p>
-                <button type="button" onClick={canRetry ? onRetry : () => window.location.reload()} className="border-2 border-amber-300 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-yellow-300">
-                    {canRetry ? '重新讀取學習資料' : '重新載入網站'}
-                </button>
-            </div>}
+                {canRetry && <p className="text-sm text-green-300">Google 帳號已登入</p>}
+                {!canRetry && !inAppBrowser && (
+                    <RPGButton onClick={handleGoogleLogin} disabled={submitting} color="primary" className="w-full max-w-xs py-3 text-lg shrink-0">
+                        {submitting ? '等待 Google 登入…' : 'GOOGLE LOGIN'}
+                    </RPGButton>
+                )}
+                {message && (
+                    <div className="mt-4 w-full max-w-xs space-y-3 text-sm text-amber-200">
+                        <p role={inAppBrowser ? undefined : 'alert'}>{message}</p>
+                        {showWaitingHint && (
+                            <p>{browser === 'safari'
+                                ? '如果有開啟 iCloud「私密轉送」，可以複製網址到 Google Chrome 的一般分頁重試。'
+                                : `也可以複製網址到 ${browserName} 的一般分頁重試。`}</p>
+                        )}
+                        {showPopupHelp && (
+                            <details
+                                className="scroll-m-2 border border-amber-300/60 bg-slate-900 text-left"
+                                onToggle={event => {
+                                    if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: 'nearest' });
+                                }}
+                            >
+                                <summary className="cursor-pointer px-3 py-2.5 font-semibold hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-yellow-300">
+                                    怎麼允許彈出式視窗？
+                                </summary>
+                                <dl className="space-y-3 border-t border-amber-300/40 px-3 pt-3 text-slate-100">
+                                    <div>
+                                        <dt className="font-semibold text-amber-200">{mobileDevice ? '手機版 Chrome' : '電腦版 Chrome'}</dt>
+                                        <dd>{mobileDevice
+                                            ? '看到「已封鎖彈出式視窗」時，點「一律顯示」。'
+                                            : '點網址列的彈出視窗封鎖圖示，選擇一律允許這個網站，再按「完成」。'}</dd>
+                                    </div>
+                                    {appleDevice && (
+                                        <div>
+                                            <dt className="font-semibold text-amber-200">{mobileDevice ? 'iPhone 或 iPad 的 Safari' : 'Mac 的 Safari'}</dt>
+                                            <dd>{mobileDevice
+                                                ? '在「設定」App 搜尋「Safari」，暫時關閉「阻擋彈出式視窗」。登入後可開回去。'
+                                                : '在 Safari 的「設定」選「網站」，再到「彈出式視窗」，將這個網站設為「允許」。'}</dd>
+                                        </div>
+                                    )}
+                                </dl>
+                                <p className="p-3 text-slate-100">回到這頁後，如果登入按鈕還在等待，先按「重新載入網站」。接著按「GOOGLE LOGIN」重試。</p>
+                            </details>
+                        )}
+                        <div className="flex flex-wrap justify-center gap-2">
+                            {!inAppBrowser && (
+                                <button type="button" onClick={canRetry ? onRetry : () => window.location.reload()} className={actionClass}>
+                                    {canRetry ? '重新讀取學習資料' : '重新載入網站'}
+                                </button>
+                            )}
+                            {!canRetry && <button type="button" onClick={handleCopyUrl} className={actionClass}>複製網址</button>}
+                        </div>
+                        {!canRetry && (
+                            <>
+                                <p role="status" className={copyStatus ? 'text-slate-100' : 'sr-only'}>
+                                    {copyStatus === 'copied' && '網址已複製。'}
+                                    {copyStatus === 'manual' && '請選取下方網址並複製。'}
+                                </p>
+                                {copyStatus === 'manual' && (
+                                    <input
+                                        ref={manualUrl}
+                                        type="text"
+                                        aria-label="English Hero 網址"
+                                        value={window.location.href}
+                                        readOnly
+                                        onFocus={event => event.currentTarget.select()}
+                                        className="w-full scroll-m-2 border-2 border-amber-300 bg-slate-900 px-2 py-1 text-base text-slate-100 focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-yellow-300"
+                                    />
+                                )}
+                            </>
+                        )}
+                    </div>
+                )}
+            </div>
         </div>
     );
 };
