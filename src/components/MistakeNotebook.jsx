@@ -117,6 +117,7 @@ function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice })
         const payload = {
             sessionId: `${run.id}:${index}`,
             answers: [result],
+            finishedReview: isCorrect && index === run.questions.length - 1 && answers.every(a => a.isCorrect),
             completedAt: new Date().toISOString()
         };
         submission.current = payload;

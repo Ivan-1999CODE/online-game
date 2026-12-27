@@ -1,0 +1,61 @@
+.duel [data-scene="grove"] { --scene:url('./duel-grove.svg') }
+.duel [data-scene="lantern"] { --scene:url('./duel-lantern.svg') }
+.duel-art[data-palette="mint"] { --tone:112deg }
+.duel-art[data-palette="berry"] { --tone:274deg }
+.duel-art[data-palette="iris"] { --tone:217deg }
+.duel .duel-art[data-palette] {
+    filter:grayscale(1) sepia(1) saturate(3) hue-rotate(var(--tone)) drop-shadow(0 3px 2px #14082399);
+}
+.study-link span svg, .shop-options small svg { display:inline; vertical-align:middle }
+.shop-tabs, .shop-options { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px }
+.duel-shop .shop-tabs button, .duel-shop .shop-options button { padding:4px 0; position:relative }
+.duel-shop button[aria-pressed=true] {
+    color:var(--gold); border-color:var(--gold); background:#492e54; box-shadow:inset 0 -3px #b76854;
+}
+.duel-shop button[aria-pressed=true]:focus-visible { outline-offset:1px }
+.shop-tabs i { background:var(--mint); width:7px; height:7px; position:absolute; right:6px; top:6px; border-radius:50% }
+.shop-stage {
+    display:flex; align-items:center; justify-content:center; position:relative;
+    padding:15px 0 35px; border:2px solid var(--rim); border-radius:8px;
+    background:linear-gradient(transparent 65%,#160b2dc9), var(--scene) center/cover;
+}
+.shop-stage::after {
+    content:''; position:absolute; bottom:32px; width:120px; height:12px; border-radius:50%;
+    box-shadow:0 0 13px #9cfbff77, inset 0 -2px #b8ffff; background:#9ff7ff35;
+}
+.duel-shop .shop-stage button {
+    position:absolute; left:8px; width:44px; background:#140b28cd; border-color:#fff9;
+}
+.duel-shop .shop-stage button:last-of-type { left:auto; right:8px }
+.shop-stage > span:last-child { position:absolute; bottom:5px; text-shadow:0 2px 3px #130926 }
+.duel .shop-options button { font-size:13px; padding:6px 0 }
+.shop-options small { font-size:12px; color:var(--gold) }
+.shop-options i {
+    display:block; margin:0 auto 5px; height:24px; width:24px; border-radius:50%;
+    background:var(--paint,linear-gradient(135deg,#ffb276 25%,#ff8998 25% 50%,#a9fbe4 50% 75%,#bbacff 75%));
+    box-shadow:inset 0 -4px #20103644, inset 0 3px #fff6;
+}
+.shop-options i[data-scene] { width:88%; height:34px; border-radius:4px; background:var(--scene) center/cover }
+.shop-notes, .shop-review {
+    background:#322449; border:1px solid var(--rim); padding:12px; border-radius:7px;
+    display:grid; gap:8px; text-align:left; font-size:14px;
+}
+.shop-notes[role=group] { text-align:center; border-color:var(--gold); scroll-margin-bottom:10px }
+.shop-review { background:var(--ink); color:var(--mint); font-size:13px }
+.shop-review small { font-size:14px }
+.shop-goal { padding-left:6px; font-size:14px }
+.duel-shop .shop-goal button { min-width:103px; font-size:14px }
+.shop-rules { text-align:left; border-top:1px solid #604b78 }
+.shop-rules summary { color:var(--gold); cursor:pointer; padding:12px 2px; font-size:14px }
+.shop-rules summary:focus-visible { outline:2px solid var(--mint) }
+.shop-rules small { margin-bottom:5px }
+@container (max-width:320px) {
+    .shop-options { gap:4px }
+    .duel .shop-options button { font-size:12px }
+    .shop-notes, .shop-review { padding:8px }
+}
+@container (max-height:580px) {
+    .shop-stage { padding:6px 0 30px }
+    .shop-stage::after { bottom:27px }
+    .shop-stage > :not(button):not(:last-child) { zoom:.78 }
+}

@@ -1,0 +1,188 @@
+import React from 'react';
+import { pixelLayers } from './SecretHero.jsx';
+
+// Left halves of the 28 px sprites, in the same order as the semester catalog.
+const sprites = [
+    // 盯書獺
+    ['#7b3b34','#bb673d','#f4ae61',`..............
+...####.......
+..#cbbc#..####
+..#b##b###cccc
+..#babccbbbbbb
+...##cbbbbbbbb
+...#cbbb###bbb
+..#cbbb#WWW#bb
+..#cbb#WW##W#b
+..#bbb#WW##W#b
+..#bbb#WWWWWhw
+..#bppb####ww#
+..#bppbwhwww##
+...#abbwwwwww#
+....#abbwwww#w
+....##aabbbbbb
+.####t########
+.#ttt#WWWWWWWh
+.#tggt######WW
+.#tggggttttt##
+.#t##gggggggt#
+..#cc#gyyyggt#
+..#cb#ggggggt#
+...##tggggggt#
+....##########
+....#abba#....
+.....####.....
+..............`],
+    // 存錢鴨
+    ['#e17323','#ffc42f','#fff282',`..........####
+.........#yyyy
+........#yo###
+........#yo#WW
+........#yo###
+.........#oooo
+.......#######
+......#cc#####
+.....#ccbbbbbb
+....#ccbbbbbbb
+....#cb#W##bbb
+....#bb####bbb
+....#bppbb####
+....#bppb#oyyy
+.....#bbb#oooo
+......#abb####
+....####btgggg
+...#cbbc##tttt
+..#cbbbaa#####
+..#bbba#W#yyyy
+...#aa#W#yyooo
+....##WW#yo#yy
+.....#Wh#yo#yy
+.....#bh#yyooo
+......##a#yyyy
+.....#oo######
+.....#ooooo#..
+......#####...`],
+    // 暴走飯糰
+    ['#52618e','#cedfff','#fffdf1',`..............
+...........###
+..........#ppp
+.........#prrr
+........######
+.......#cccccc
+.......#cWcccc
+......#cccccbc
+.....#cccccccc
+.....#cccbcccc
+....#ccccccccc
+....#ccc#ccccc
+...#ccccc##ccc
+...#ccccWW###c
+..#cccccWW##Wc
+..#cccppcWWWW#
+.#ccccppccccc#
+.#cbccccc#####
+.#ccccc##ggggg
+.#cccbc##gg#g#
+.#bbccc##g####
+..#bbbc#######
+...#bbb#######
+....##########
+....#rrrp#....
+...#ppprr#....
+...######.....
+..............`],
+    // 背書蝸牛
+    ['#593988','#8d69db','#cba0ff',`..............
+......###.....
+.....#WtW#....
+.....#t###....
+......#g#..###
+......#g###ttt
+.....##gtttttt
+....#ttttttttt
+....#ttt###ttt
+....#tt#WWW#tt
+...##tt#W###tt
+..#ccgt#W###tt
+.#cbbgtg###tww
+.#cbbgppgtwww#
+#cbabggggtwwww
+#cbabaggtttttt
+#cbaab#ggggggg
+#cbac##ttttttt
+#cbcb#tttwwwww
+#cbba#ttwwoooy
+.#cba#ttwwoyyy
+.#bba#ttwwoyyy
+..#bagttwwoooo
+...#aggttwwwww
+..#ttggggttttt
+..#ggggggggggg
+...###########
+..............`],
+    // 招財蟹
+    ['#aa2159','#ff5655','#ffa591',`..............
+..##..........
+.#cc#....#####
+.#cb#.##.#yyyy
+#cbb##cb#yo###
+#cbbbbbb#yo#yy
+#cbbbbba#yo###
+.#bbbba#.#yyyy
+..##aa#...####
+...#ab#..####.
+...#bb###WWWW#
+....##cc#WW###
+....#cbb#WW###
+...#cbbb#WW###
+...#cbbbb####b
+..#cbbbppbbbb#
+..#cbbbppbbbb#
+..#bbbbbbwwwww
+...#bbbbwwoyyy
+.####abbwwoyyy
+#cbba#aaawwooo
+#a####aaaawwww
+##.#cb########
+...#a#..#cb#..
+...##...#ba#..
+........#a#...
+........##....
+..............`],
+    // 電量兔
+    ['#485cab','#88cffe','#f4fbff',`.....###......
+....#ccc#.....
+....#cttc#....
+....#cttc#....
+....#cgtc#....
+....#cgtc#....
+....#cgtc#....
+....#cgtc#####
+.....#cccccccc
+....#cccbccccc
+...#cccccccccc
+...#ccc###cccc
+..#cccc#W#cccc
+..#cccc###cccc
+..#ccppccc#cc#
+...#cppcccc##c
+....#cbccccccc
+.....#########
+....#cc#gggggg
+...#ccc#g#tt#t
+...#cbb#g#tt#t
+....##b#gggggg
+.....#bc######
+.....#bbcccccc
+....#ccbb#####
+....#ccccb#...
+.....#####....
+..............`]
+].map(([a,b,c,rows])=>pixelLayers(rows,[a,b,c]));
+
+export default function SeasonHero({index,size,gray,palette}) {
+    return <svg className={'duel-art season-hero'+(gray?' gray':'')} data-palette={palette}
+        aria-hidden="true" width={size} height={size} viewBox="0 0 28 28" shapeRendering="crispEdges">
+        <g>{sprites[index]}</g>
+        <g transform="translate(28 0) scale(-1 1)">{sprites[index]}</g>
+    </svg>;
+}

@@ -1,0 +1,216 @@
+.duel .draw-dialog {
+    margin: auto;
+    width: min(392px, 100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: var(--rim) var(--ink);
+    padding: 0;
+    border: 2px solid #b289d4;
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 4px #321e49, 0 6px 0 #0a0718, 0 18px 50px #060219aa;
+    color: inherit;
+    text-align: center;
+    background: radial-gradient(ellipse at 50% 0%, #553471, transparent 68%), #211433;
+}
+.draw-dialog::backdrop { background: #080518bf; backdrop-filter: blur(4px) }
+.duel .draw-dialog .duel-stack { padding: 23px clamp(12px, 4vw, 20px) 18px; gap: 12px }
+.duel .draw-dialog .primary { font-size: 17px; background: linear-gradient(#da2459, #b70f42) }
+.draw-ticket { align-self: center; transform: rotate(-13deg); color: var(--gold); fill: #b62754 }
+.draw-machine {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48px;
+    align-items: center;
+    padding: 5px 0 10px;
+}
+.draw-cabinet {
+    padding: 5px 3% 0;
+    border: 3px solid #ffda86;
+    border-radius: 22px 22px 10px 10px;
+    background: linear-gradient(#ec547a, #ae1d51 30%, #721646 76%, #b52156);
+    box-shadow: inset 0 3px #fff5, inset 0 -4px #580c39, 0 4px #a05b35, 0 8px #110c24;
+}
+.draw-marquee, .draw-lights {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    gap: 14px;
+    color: #fff6b9;
+    font-size: 20px;
+    filter: drop-shadow(0 2px #8f2142);
+}
+.draw-marquee svg { fill: #ffb946 }
+.draw-lights {
+    height: 27px;
+    margin: 0 6%;
+    background: radial-gradient(circle, #fffde2 2px, #ffcc58 3px, transparent 5px) left center / 10% 100%;
+}
+.draw-reels {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    background: #210f30;
+    padding: 5px;
+    border-radius: 9px;
+    box-shadow: 0 2px #ff8b97, 0 -2px #731039;
+}
+.draw-reel {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: clamp(84px, 26vw, 108px);
+    overflow: hidden;
+    border: 2px solid #da9454;
+    border-radius: 6px;
+    background: linear-gradient(#d39566, #fff1be 21%, #fff9df 48%, #ffe5a9 80%, #be724f);
+    color: #773556;
+    font: 900 46px/1 system-ui, sans-serif;
+    text-shadow: 0 3px #ffb969;
+    container-type: inline-size;
+}
+.draw-strip { position: absolute; inset: 0; animation: draw-roll .64s linear infinite }
+.draw-strip span { height: 100%; display: grid; place-items: center }
+.draw-strip svg { width: 63%; height: auto; fill: #ffb636; stroke-width: 1.6 }
+.draw-strip span:nth-child(2n) svg { fill: #ff7093 }
+.draw-strip span:nth-child(3n) svg { fill: #58dfd9 }
+.draw-reel:nth-child(2) .draw-strip { animation-duration: .5s }
+.draw-reel:nth-child(3) .draw-strip { animation-duration: .58s }
+.draw-reel.stopped { border-color: #fffca0; box-shadow: 0 0 10px #ffcc4b }
+.draw-reel.stopped .duel-art { animation: draw-land .34s ease-out both }
+.draw-machine:not([data-stops="3"]) .draw-reel.stopped .duel-art {
+    filter: brightness(0) drop-shadow(0 2px 1px #fff9c3);
+    opacity: .82;
+}
+@container (max-width: 72px) {
+    .draw-reel .duel-art { zoom: .8 }
+}
+@container (max-width: 56px) {
+    .draw-reel .duel-art { zoom: .64 }
+}
+.duel .draw-dialog button.draw-lever {
+    position: relative;
+    height: 140px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    touch-action: none;
+    user-select: none;
+    transform: none;
+}
+.duel .draw-dialog button.draw-lever:enabled { cursor: grab }
+.duel .draw-dialog button.draw-lever:enabled:active { cursor: grabbing; transform: none }
+.draw-lever::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 52px;
+    width: 36px;
+    height: 36px;
+    border-radius: 0 50% 50% 0;
+    background: linear-gradient(#ae672b, #ffe6a0 34%, #ce7833 68%, #6c3240);
+    box-shadow: 0 3px #120820;
+}
+.draw-rod, .draw-knob { position: absolute; transition: transform .18s ease-out }
+.draw-lever:active:enabled span { transition: none }
+.draw-rod {
+    top: 32px;
+    left: 19px;
+    width: 10px;
+    height: 38px;
+    background: linear-gradient(90deg, #704871, #fff9ec 45%, #926883);
+    transform-origin: bottom;
+    transform: scaleY(var(--rod));
+}
+.draw-knob {
+    top: 13px;
+    left: 5px;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 2px solid #ffad91;
+    background: radial-gradient(circle at 32% 24%, #fffbd8 6%, #ff5c6c 19%, #ea144d 49%, #830938 78%);
+    box-shadow: 0 3px #500d38, 0 0 12px #ff4a7766;
+    transform: translateY(var(--travel));
+}
+.draw-lever svg { position: absolute; left: 12px; bottom: 5px; color: var(--gold) }
+.draw-lever:disabled svg, .draw-lever:active svg { visibility: hidden }
+.draw-machine.spinning { animation: draw-shake .34s ease-out }
+.draw-machine.spinning .draw-lights { animation: draw-glow .45s ease-in-out infinite alternate }
+@keyframes draw-shake {
+    20%, 60% { transform: translate(-4px, 3px) rotate(-1deg) }
+    40% { transform: translate(4px, -2px) rotate(1deg) }
+    80% { transform: translate(2px, 1px) }
+}
+@keyframes draw-roll { from { transform: translateY(-600%) } to { transform: translateY(0) } }
+@keyframes draw-land {
+    from { transform: translateY(-120%) }
+    60% { transform: translateY(9%) }
+    85% { transform: translateY(-4%) }
+    to { transform: translateY(0) }
+}
+@keyframes draw-glow { to { filter: drop-shadow(0 0 5px #ffcf5d) brightness(1.25) } }
+.duel .secret-hero { background: none }
+.duel .primary:disabled { text-shadow: none; box-shadow: inset 0 1px #ffffff10, 0 3px #0e081a }
+.duel .secret-title { grid-column: 1/-1; color: var(--gold); padding: 14px 0 5px }
+.duel .secret-title small { color: #ded5f6; margin-top: 5px }
+.duel [data-tier="0"] { --tier: #f1dfd2 }
+.duel [data-tier="1"] { --tier: #8af3b5 }
+.duel [data-tier="2"] { --tier: #7cdcff; --glow: #188def }
+.duel [data-tier="3"] { --tier: #e2a7ff; --glow: #ac41ff }
+.duel [data-tier="4"] { --tier: #ffe778; --glow: #ffb320 }
+.duel .draw-odds p[data-tier] { display: flex; align-items: center; gap: 9px; font-variant-numeric: tabular-nums }
+.draw-odds span, .duel .duel-prize[data-tier] small { color: var(--tier) }
+.draw-odds b { margin-right: auto }
+.duel .draw-odds p > small { display: flex; align-items: center; gap: 3px; color: var(--mint) }
+.duel .draw-odds strong { min-width: 4.2em; text-align: right }
+.draw-progress, .duel .draw-goals, .duel .draw-odds {
+    border-radius: 9px; border: 1px solid #674984; background: #150e26; padding: 5px 12px;
+}
+.duel .draw-goals summary { cursor: pointer; color: var(--gold); line-height: 28px }
+.duel .draw-goals summary:focus-visible { outline: 2px solid var(--mint) }
+.duel .draw-goals p { font-size: 14px; font-weight: 500 }
+.draw-progress { display: grid; gap: 10px; padding-block: 12px; background: linear-gradient(120deg, #392351, #1f183a) }
+.shard-meter, .shard-meter span, .draw-legend p { display: flex; justify-content: center; align-items: center; gap: 6px }
+.shard-meter { justify-content: space-between; color: var(--mint); font-size: 14px }
+.shard-meter svg { stroke: #b6a3d3 }
+.shard-meter svg.filled, .shard-flight svg { fill: #079caa; stroke: var(--mint); filter: drop-shadow(0 0 4px #46f3de66) }
+.draw-pity, .draw-legend { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid #65457c }
+.draw-pity { color: var(--rose) }
+.draw-legend { color: var(--gold) }
+.draw-legend .duel-meter > div { background: var(--gold) }
+.draw-dots { display: flex; gap: 4px }
+.draw-dots i { height: 6px; flex: 1; border-radius: 2px; background: #614369 }
+.draw-dots i.filled { background: var(--rose) }
+.draw-machine[data-tier] .draw-cabinet { filter: drop-shadow(0 0 12px var(--glow, transparent)) }
+.draw-machine[data-tier="3"] .draw-cabinet { background: linear-gradient(#be76ff, #58127d) }
+.draw-machine[data-tier="3"] .draw-lights { background-image: radial-gradient(circle, #fff 2px,#d995ff 3px,transparent 6px) }
+.draw-machine[data-tier="4"] .draw-cabinet { background: linear-gradient(#ffda62, #a5401f) }
+.draw-machine[data-stops="2"] .draw-strip {
+    animation: draw-brake var(--final-spin) cubic-bezier(.2,.56,.5,.84) both;
+}
+.draw-machine[data-tier="4"][data-stops="2"] .draw-strip { animation-timing-function: cubic-bezier(.16,.63,.45,.88) }
+@keyframes draw-brake { from { transform: translateY(-600%) } to { transform: translateY(0) } }
+.draw-machine[data-tier="4"][data-stops="3"] .draw-reels { animation: golden-burst .85s ease-out both }
+@keyframes golden-burst { 35% { box-shadow: 0 0 28px 14px #ffed81; filter: brightness(1.4) } }
+.duel .duel-prize[data-tier] .duel-art { filter: drop-shadow(0 0 15px var(--glow, #ffdc638c)) }
+.duel .duel-prize.duplicate { min-height: 250px; overflow: visible; z-index: 1 }
+.duel .duel-prize.duplicate .duel-art { animation: shard-fade .85s ease-in-out both }
+@keyframes shard-fade { 45% { opacity: 1 } to { transform: scale(.75); opacity: .32 } }
+.shard-flight { position: absolute; inset: 0; pointer-events: none; display: grid; place-items: center }
+.shard-flight svg { position: absolute; animation: shard-collect 1.4s ease-in-out both }
+@keyframes shard-collect {
+    0%, 36% { transform: translateY(40px) scale(0); opacity: 0 }
+    62% { transform: translate(var(--x), 28px) scale(1.25); opacity: 1 }
+    95% { opacity: 1 }
+    to { transform: translate(calc(var(--x) * .6), 245px) scale(.48); opacity: 0 }
+}
+@container (max-width: 326px) {
+    .shard-meter span { gap: 2px }
+    .duel .draw-odds p[data-tier] { gap: 4px; font-size: 14px }
+}
+@media (prefers-reduced-motion: reduce) {
+    .shard-flight { display: none }
+    .duel .draw-dialog * { animation: none !important; transition: none !important }
+}

@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:duel": "vite --mode duel --host 127.0.0.1 --port 5186 --strictPort",
+    "test:duel": "node --test src/utils/duel.test.js",
     "build": "vite build",
     "preview": "vite preview",
     "test:startup": "node --test src/utils/startup.test.js",
@@ -35,6 +37,7 @@
     "@vitejs/plugin-react": "^4.2.1",
     "autoprefixer": "^10.4.16",
     "esbuild": "0.21.5",
+    "idb": "7.1.1",
     "postcss": "^8.4.32",
     "react-test-renderer": "18.3.1",
     "tailwindcss": "^3.4.0",

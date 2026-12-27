@@ -1,0 +1,80 @@
+.mastery-browse { display:flex; align-items:center; justify-content:space-between; color:var(--mint); font-size:14px }
+.mastery-browse button { display:grid; place-items:center; min-width:46px }
+.tea-page .tea-title { letter-spacing:0; gap:4px }
+.tea-heading h2 { font-size:clamp(17px,5.8cqw,23px) }
+@container (max-width:340px) {
+    .tea-page .tea-title { font-size:13px }
+    .tea-page .tea-heading span { font-size:16px }
+}
+.duel .hero-badge { display:inline-block; flex:none; width:19px; height:19px; vertical-align:middle }
+.album-grid .owned { position:relative }
+.album-count :is(.tea-badge,.hero-badge) { position:absolute; top:5px; left:4px }
+.album-count .tea-badge { top:8px; left:7px }
+.album-count .hero-badge { width:18px; height:18px }
+.tea-portrait.hero-themed.framed {
+    background:radial-gradient(circle,color-mix(in srgb,var(--hue) 40%,#190e30),#251641 51%,transparent 53%);
+    filter:drop-shadow(0 2px 2px #10091eb3);
+}
+.tea-portrait.hero-themed.tea-orbit-frame {
+    filter:drop-shadow(0 0 3px color-mix(in srgb,var(--glow) 55%,transparent));
+}
+.hero-entry,.hero-arrival { display:grid; place-items:center; width:100%; height:100%; position:relative; pointer-events:none }
+.hero-burst { position:absolute; inset:0; width:100%; height:100%; overflow:visible }
+.hero-burst :is(.hero-trail,.hero-ripple,.hero-sword,.hero-particle) { opacity:0; transform-origin:0 0 }
+.hero-burst .hero-ripple { transform-origin:100px 157px }
+.hero-entry { --lag:0s }
+.entry-field .hero-entry { --lag:.45s }
+@media (prefers-reduced-motion:no-preference) {
+    .hero-comet { transform-origin:100px 100px; animation:hero-spin 6s linear infinite }
+    .hero-twinkle { animation:hero-gleam 1.8s ease-in-out infinite }
+    .hero-arrival { animation:hero-charge 1.15s var(--lag) both }
+    .hero-particle { animation:hero-scatter .62s calc(var(--lag) + .37s + var(--n)*.07s) both }
+    .hero-trail { animation:hero-sweep .84s calc(var(--lag) + .13s) both }
+    .hero-sword { animation:hero-cross 1s var(--lag) both }
+    .hero-ripple { animation:hero-ring .5s calc(var(--lag) + .5s) both }
+    .motion-slide .hero-arrival { animation-name:hero-slide }
+    .motion-guard .hero-arrival { animation-name:hero-guard }
+    .motion-bounce .hero-arrival { animation-name:hero-bounce }
+    .motion-blink .hero-arrival { animation-name:hero-blink }
+    .motion-spin .hero-arrival { animation-name:hero-turn }
+    .motion-dunk .hero-arrival { animation-name:hero-dunk }
+    .motion-stomp .hero-arrival { animation-name:hero-stomp }
+    .motion-soar .hero-arrival { animation-name:hero-soar }
+    .motion-pulse .hero-arrival { animation-name:hero-pulse }
+    .motion-dig .hero-arrival { animation-name:hero-dig }
+    .motion-swim .hero-arrival { animation-name:hero-swim }
+    .motion-roar .hero-arrival { animation-name:hero-roar }
+}
+@keyframes hero-spin { to { transform:rotate(360deg) } }
+@keyframes hero-gleam { 0%,100% { opacity:.24 } 50% { opacity:1 } }
+@keyframes hero-scatter {
+    from { transform:translate(-36px,0) scale(.6) }
+    35% { opacity:1 }
+    75% { transform:translate(0,var(--rise)) rotate(-9deg); opacity:1 }
+    to { transform:translate(10px,calc(var(--rise) + 12px)) scale(.8); opacity:0 }
+}
+@keyframes hero-cross {
+    from { transform:translate(38px,-35px) rotate(-42deg) }
+    35%,65% { opacity:1; transform:none }
+    to { transform:translate(-26px,23px); opacity:0 }
+}
+@keyframes hero-sweep {
+    from { transform:scale(.5) rotate(43deg) }
+    35% { opacity:.9 }
+    75% { transform:rotate(-66deg); opacity:.9 }
+    to { opacity:0; transform:rotate(-85deg) scale(.85) }
+}
+@keyframes hero-ring { from { transform:scale(.26) } 30% { opacity:1 } to { opacity:0; transform:scale(1.1) } }
+@keyframes hero-slide { from { transform:translateX(-21%) rotate(-16deg) scale(.55); opacity:0 } 42% { transform:translateX(9%) rotate(8deg) scale(.8) } 70% { transform:translateX(-3%) rotate(-5deg) scale(.91) } to { transform:none } }
+@keyframes hero-guard { from { transform:scale(.55) } 25% { transform:scale(.88) } 42% { transform:scale(.8); filter:drop-shadow(0 0 5px var(--spark)) } 64%,100% { transform:none } }
+@keyframes hero-charge { from { transform:scale(.38) rotate(-9deg) } 45% { transform:scale(.83) rotate(5deg) } 56% { transform:translateY(3%) scale(.91) } to { transform:none } }
+@keyframes hero-bounce { from { transform:translateY(13%) scale(.5) } 35% { transform:translateY(-13%) scale(.72) } 56% { transform:translateY(4%) scale(.9) } 77% { transform:translateY(-4%) scale(.92) } to { transform:none } }
+@keyframes hero-blink { 0%,28% { opacity:0; transform:translateX(12%) scale(.7) } 30% { opacity:1; filter:brightness(2) } 49% { transform:translateX(-8%) scale(.79) } 51% { filter:drop-shadow(0 0 5px var(--spark)) } to { transform:none } }
+@keyframes hero-turn { from { transform:rotate(-170deg) scale(.3) } 48% { transform:rotate(18deg) scale(.73) } 69% { transform:rotate(-6deg) scale(.88) } to { transform:none } }
+@keyframes hero-dunk { from { transform:translate(-15%,9%) scale(.5) } 35% { transform:translate(4%,-12%) scale(.7) } 57% { transform:translateY(4%) scale(.9) } to { transform:none } }
+@keyframes hero-stomp { from { transform:translateY(-19%) scale(.5); opacity:0 } 44% { transform:translateY(-11%) scale(.72) } 52% { transform:translateY(3%) scale(.91) } 68% { transform:translateY(-3%) scale(.92) } to { transform:none } }
+@keyframes hero-soar { from { transform:translateY(20%) scale(.45); opacity:0 } 44% { transform:translateY(-10%) scale(.75) } 80% { transform:translateY(-4%) scale(.91) } to { transform:none } }
+@keyframes hero-pulse { 0%,43% { transform:scale(.67) } 24%,62%,100% { transform:scale(1) } 76% { transform:scale(.9) } }
+@keyframes hero-dig { from { transform:translateY(24%) scale(.48); clip-path:inset(0 0 100%) } 46% { transform:translateY(-9%) scale(.78); clip-path:inset(0) } 65% { transform:translateY(4%) scale(.9) } to { transform:none } }
+@keyframes hero-swim { from { transform:translate(-15%,10%) scale(.5) rotate(-18deg) } 38% { transform:translateY(-11%) scale(.72) } 60% { transform:translate(7%,5%) scale(.71) rotate(14deg) } to { transform:none } }
+@keyframes hero-roar { from { transform:scale(.7) } 35%,55% { transform:translateX(-4%) scale(.89) } 45%,65% { transform:translateX(4%) scale(.89); filter:drop-shadow(0 0 4px var(--spark)) } to { transform:none } }

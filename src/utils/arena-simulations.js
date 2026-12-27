@@ -1,6 +1,7 @@
+import { duelPoints, rivalDelay } from './duel-scoring.js';
 import { normalizeArenaTier } from './arena-tiers.js';
 import { ARENA_GROUP_MEMBER_LIMIT } from './arena-groups.js';
-import { getArenaWeeklyStats, arenaWeekRange, isArenaV2Week } from './arena-scoring.js';
+import { getArenaWeeklyStats, arenaWeekRange, isDuelWeek, isArenaV2Week } from './arena-scoring.js';
 
 export const ARENA_SIMULATION_VERSION = 3;
 export const ARENA_PERSONALITY_START = Date.parse('2026-11-02T00:00:00+08:00');
@@ -155,6 +156,28 @@ const buildV3Updates = ({ random, tier, weekStart, botIndex, role }) => {
             updates.push({ id: `bot-${botIndex}-${index}`, atMs, timestamp: new Date(atMs).toISOString(),
                 scoringVersion: 2, score, plannedQuestions, totalQuestions, correctCount,
                 completed, cleared: completed });
+        }
+    }
+    // Separate random stream keeps the existing solo schedule intact.
+    if (isDuelWeek(weekStart)) {
+        const roll = createSeededRandom(weekStart + ':' + tier + ':' + botIndex + ':duels');
+        for (const solo of updates.slice()) {
+            if (roll() > 0.55) continue;
+            const play = probability => {
+                let score = 0, hits = 0;
+                for (let i = 0; i < 10; i++) {
+                    const correct = roll() < probability;
+                    if (correct) hits++;
+                    score += duelPoints(correct, rivalDelay(botIndex, roll));
+                }
+                return { hits, score };
+            };
+            const skill = Math.min(0.96, baselineScore / 2000);
+            const player = play(skill), rival = play(skill - 0.05);
+            const atMs = solo.atMs + 90000;
+            updates.push({ id: solo.id + '-duel', atMs, timestamp: new Date(atMs).toISOString(),
+                mode: 'duel', bonusOnly: true, scoringVersion: 2, completed: true, plannedQuestions: 10, totalQuestions: 10,
+                correctCount: player.hits, score: player.score, rivalCorrect: rival.hits, rivalScore: rival.score });
         }
     }
     updates.sort((a, b) => a.atMs - b.atMs);

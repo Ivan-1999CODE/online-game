@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 84" preserveAspectRatio="none" shape-rendering="crispEdges">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#180f3e"/><stop offset=".5" stop-color="#4c4da4"/><stop offset=".72" stop-color="#dc89bc"/></linearGradient>
+    <linearGradient id="ocean" x2="0" y2="1"><stop stop-color="#508bd3"/><stop offset="1" stop-color="#21255d"/></linearGradient>
+    <linearGradient id="beam"><stop stop-color="#ffe895" stop-opacity="0"/><stop offset="1" stop-color="#ffe895" stop-opacity=".54"/></linearGradient>
+    <pattern id="stars" width="61" height="28" patternUnits="userSpaceOnUse">
+      <path fill="#c6faff" d="M2 3h1v1H2zM14 18h1v1h-1zM40 6h1v1h-1zm6 8h1v1h-1zM27 23h1v1h-1zm5-13h1v1h-1z"/>
+      <path fill="#ffe6ef" d="M50 19h1v5h-1zm-1 2h3v1h-3z"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h180v84H0z"/><path fill="url(#stars)" d="M0 0h180v50H0z"/>
+  <circle fill="#97d4ff" opacity=".17" cx="79" cy="42" r="17"/><circle fill="#a3feff" opacity=".21" cx="79" cy="42" r="14"/>
+  <circle fill="#fffde3" cx="79" cy="42" r="11"/>
+  <path fill="#c0c3ff" opacity=".7" d="M5 43h25v-2h12v2h17v1H5zm47 2h20v1H52zm24 5h34v1H76zm68-13h30v2h-30z"/>
+  <path fill="#393271" d="M0 44l18 6 16 1 12 7h28l-8 2H0zm180-2-16 5-15 1-12 5-42 7h85z"/>
+  <path fill="url(#ocean)" d="M0 60h180v24H0z"/>
+  <path stroke="#80d4ff" opacity=".65" stroke-dasharray="8 5 3 11 4 20" d="M0 61h180M7 65h165M0 70h180M4 75h175M0 79h180"/>
+  <path fill="#fffade" d="M71 60h17v1H71zm4 2h16v1H75zm-8 2h18v1H67zm9 2h19v1H76zm-7 2h13v1H69zm5 3h18v1H74zm-12 2h15v1H62zm10 3h15v1H72z"/>
+  <path fill="url(#beam)" d="M44 5l66 33v3L44 30z"/>
+  <g transform="translate(111 58)">
+    <path fill="#1c214c" d="M-6 0l2-14h-1v-2h1v-6h-1l5-5 5 5H4v6h1v2H4L6 0z"/>
+    <path fill="#f8f3e8" d="M-3-14h5L4 0h-9z"/><path fill="#fe5173" d="M-4-10h7v5h-7z"/>
+    <path fill="#ffdf74" d="M-3-21h6v5h-6z"/><path fill="#fffad7" d="M-2-20h2v3h-2z"/>
+  </g>
+  <path fill="#191d48" d="M0 50l18 5 10 10 22 4 6 5H0zm99 11 7-5h12l7 3 18-5 19 3 18-8v19h-51l-2-5H99z"/>
+  <path fill="#131532" d="M0 72h57v3h8v9H0zm114 3h8v-3h58v12h-66z"/>
+  <path stroke="#70e9fc" stroke-width="2" d="M0 73h57m65 0h58"/>
+  <path stroke="#354984" stroke-width="4" stroke-dasharray="7 2" d="M0 78h57m65 0h58"/>
+</svg>

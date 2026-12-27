@@ -1,3 +1,4 @@
+import { validDuelScores } from './duel-scoring.js';
 // A complete Taipei week is the migration boundary. Old results are never re-scored.
 export const ARENA_V2_START = Date.parse('2026-10-19T00:00:00+08:00');
 export const ARENA_WEEKLY_25_START = Date.parse('2026-11-02T00:00:00+08:00');
@@ -6,9 +7,16 @@ export const ARENA_SCORING_VERSION = 2;
 export const ARENA_DAY_MS = 86400000;
 export const ARENA_WEEK_MS = 7 * ARENA_DAY_MS;
 export const isArenaV2Week = weekStart => Number(weekStart) >= ARENA_V2_START;
-export const getArenaWeeklyScoringVersion = weekStart => Number(weekStart) >= ARENA_WEEKLY_25_START
+// Only the isolated trial and unit tests opt in by default. A live migration must start on a Taipei Monday.
+const preview = typeof __DUEL_TRIAL__ === 'undefined' ? typeof window === 'undefined' : __DUEL_TRIAL__;
+const configuredStart = Date.parse(preview ? '2026-12-14T00:00:00+08:00' : import.meta.env.VITE_DUEL_START);
+export const DUEL_START = configuredStart >= ARENA_WEEKLY_25_START
+    && (configuredStart - ARENA_WEEKLY_25_START) % ARENA_WEEK_MS === 0 ? configuredStart : Infinity;
+export const isDuelWeek = ms => Number(ms) >= DUEL_START;
+export const getArenaWeeklyScoringVersion = weekStart => isDuelWeek(weekStart) ? 4 : Number(weekStart) >= ARENA_WEEKLY_25_START
     ? 3 : isArenaV2Week(weekStart) ? 2 : 1;
-export const getArenaScoringRuleLabel = weekStart => getArenaWeeklyScoringVersion(weekStart) >= 3
+export const getArenaScoringRuleLabel = weekStart => isDuelWeek(weekStart)
+    ? '單人與對戰各取每日最高 5 場、每週最高 25 場' : getArenaWeeklyScoringVersion(weekStart) >= 3
     ? '每日最高 5 回・整週 7 天合計取最高 25 回'
     : '每日最高 5 回・每週最高 5 天';
 export const arenaDateKey = ms => new Date(Number(ms) + 8 * 3600000).toISOString().slice(0, 10);
@@ -20,6 +28,8 @@ export const arenaWeekRange = ms => {
 };
 
 export const getArenaRoundScore = attempt => {
+    if (attempt.mode === 'duel') return isArenaClear(attempt)
+        ? (2 + Math.sign(attempt.score - (attempt.rivalScore ?? attempt.rivalCorrect))) * (attempt.friend ? 50 : 100) : 0;
     const count = Number(attempt.plannedQuestions);
     const score = Number(attempt.score);
     if (attempt.completed !== true || attempt.cleared === false || attempt.arenaEligible === false || !Number.isInteger(count) || count < 1 || count > 20
@@ -30,10 +40,17 @@ export const getArenaRoundScore = attempt => {
 export const isArenaClear = attempt => (
     attempt.scoringVersion === ARENA_SCORING_VERSION && attempt.completed === true && attempt.cleared !== false
     && attempt.arenaEligible !== false
-    && Number.isInteger(attempt.plannedQuestions) && attempt.plannedQuestions > 0 && attempt.plannedQuestions <= 20
+    && Number.isInteger(attempt.plannedQuestions) && attempt.plannedQuestions > 0 && attempt.plannedQuestions <= (attempt.friend ? 90 : 20)
+    && (!attempt.friend || (preview && attempt.mode === 'duel'))
     && attempt.totalQuestions === attempt.plannedQuestions
     && Number.isInteger(attempt.correctCount) && attempt.correctCount >= 0 && attempt.correctCount <= attempt.plannedQuestions
-    && Number.isFinite(attempt.score) && attempt.score >= 0 && attempt.score <= attempt.correctCount * 100
+    && (attempt.mode !== 'duel' || (isDuelWeek(Date.parse(attempt.timestamp))
+        && (attempt.friend
+            ? attempt.plannedQuestions >= 5 && attempt.correctCount > 0
+                && [attempt.score, attempt.rivalScore].every(hp => Number.isInteger(hp) && hp >= 0 && hp <= 100)
+            : attempt.plannedQuestions === 10 && Number.isInteger(attempt.rivalCorrect)
+                && attempt.rivalCorrect >= 0 && attempt.rivalCorrect <= 10 && validDuelScores(attempt))))
+    && (attempt.mode === 'duel' || (Number.isFinite(attempt.score) && attempt.score >= 0 && attempt.score <= attempt.correctCount * 100))
 );
 
 export const makeArenaAttempt = (result, context = {}) => {
@@ -85,7 +102,7 @@ export const getArenaWeeklyStats = (history = [], range) => {
             || time < range.startMs || time >= range.endMs) continue;
         unique.set(attempt.id, attempt);
     }
-    const records = [...unique.values()];
+    const records = [...unique.values()].filter(a => a.mode !== 'duel' || isArenaClear(a));
     const practiceSessionsByDate = {};
     const byDate = new Map();
     let clearedSessions = 0;
@@ -101,19 +118,33 @@ export const getArenaWeeklyStats = (history = [], range) => {
     const compareAttempts = (a, b) => b.arenaScore - a.arenaScore
         || (scoringVersion >= 3 ? Date.parse(a.timestamp) - Date.parse(b.timestamp) : 0)
         || a.id.localeCompare(b.id);
+    const select = (attempts, limit) => {
+        const top = list => list.sort(compareAttempts).slice(0, limit);
+        if (scoringVersion < 4) return top(attempts);
+        return [...top(attempts.filter(a => a.mode !== 'duel')), ...top(attempts.filter(a => a.mode === 'duel'))];
+    };
     const daily = [...byDate].map(([date, attempts]) => {
-        const selected = attempts.sort(compareAttempts).slice(0, 5);
+        const selected = select(attempts, 5);
         return { date, selected, sessions: attempts.length, score: selected.reduce((sum, a) => sum + a.arenaScore, 0) };
     }).sort((a, b) => b.score - a.score || a.date.localeCompare(b.date));
     const counted = scoringVersion >= 3
-        ? daily.flatMap(day => day.selected).sort(compareAttempts).slice(0, 25)
+        ? select(daily.flatMap(day => day.selected), 25)
         : daily.slice(0, 5).flatMap(day => day.selected);
     const countedIds = new Set(counted.map(attempt => attempt.id));
     const selectedDays = daily.map(day => {
         const selected = day.selected.filter(attempt => countedIds.has(attempt.id));
         return { ...day, selected, score: selected.reduce((sum, attempt) => sum + attempt.arenaScore, 0) };
     }).filter(day => day.selected.length > 0);
+    const breakdown = duel => {
+        const selected = counted.filter(a => (a.mode === 'duel') === duel);
+        const outcomes = score => selected.filter(a => a.arenaScore === (a.friend ? score / 2 : score)).length;
+        return {
+            score: selected.reduce((sum, a) => sum + a.arenaScore, 0), count: selected.length,
+            ...(duel ? { wins: outcomes(300), draws: outcomes(200), losses: outcomes(100) } : {})
+        };
+    };
     return {
+        ...(scoringVersion >= 4 ? { solo: breakdown(false), duel: breakdown(true) } : {}),
         scoringVersion,
         score: counted.reduce((sum, attempt) => sum + attempt.arenaScore, 0),
         countedSessions: counted.length,
@@ -137,3 +168,8 @@ export const ARENA_PROMOTION_REQUIREMENTS = Object.freeze({
     platinum: { score: 32000, days: 5 }, diamond: { score: 36000, days: 5 },
     warlord: { score: 0, days: 0 }
 });
+const duelRequirements = {
+    ...ARENA_PROMOTION_REQUIREMENTS,
+    wood: { score: 8000, days: 2 }, stone: { score: 12000, days: 2 }, bronze: { score: 16000, days: 3 }
+};
+export const promotionRequirements = version => version >= 4 ? duelRequirements : ARENA_PROMOTION_REQUIREMENTS;

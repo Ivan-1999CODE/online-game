@@ -16,6 +16,9 @@ import { isPendingMistake } from './utils/mistake-notebook.js';
 import { saveMistakeNotebookChange, getMistakeNotebookUpdates } from './utils/mistake-notebook-service.js';
 const MistakeNotebookPreview = import.meta.env.DEV
     ? React.lazy(() => import('./components/MistakeNotebookPreview.jsx')) : null;
+import DuelArena, { DuelProgress, useDuelPool } from './components/DuelArena.jsx';
+import { DuelBanner } from './components/DuelHeroes.jsx';
+import { isDuelWeek } from './utils/arena-scoring.js';
 import ArenaScoreSummary from './components/ArenaScoreSummary.jsx';
 import LoadingScreen from './components/LoadingScreen.jsx';
 import { createSingleFlight, observeAuthStartup, getLoginBrowser, getLoginErrorMessage, getDataLoadErrorMessage, LOGIN_STAGES } from './utils/startup';
@@ -989,7 +992,7 @@ const ArenaTierGuide = ({ currentTierId, v2 = isArenaV2Week(arenaWeekRange(arena
                         <span className="font-retro text-[9px] text-gray-500">每週最多升一階</span>
                     </div>
 
-                    <ol className="arena-tier-ladder" aria-label="英雄競技場排位由低到高">
+                    <ol className="arena-tier-ladder" aria-label="每週聯賽階級由低到高">
                         {formalTiers.map((tier, index) => {
                             const isCurrent = tier.id === currentTier.id;
                             const isReached = currentFormalIndex >= index;
@@ -1026,7 +1029,7 @@ const ArenaTierGuide = ({ currentTierId, v2 = isArenaV2Week(arenaWeekRange(arena
                     </div>
 
                     <div className="arena-tier-guide-notes font-retro text-[11px] text-gray-300">
-                        <p><span className="text-yellow-200">首次定級：</span>一週內{v2 ? '成功通關' : '完成'}至少一場挑戰，週結算後成為木牌。</p>
+                        <p><span className="text-yellow-200">首次定級：</span>一週內{isDuelWeek(arenaNow()) ? '單人通關或完成至少 1 場有效對戰' : v2 ? '成功通關至少一場挑戰' : '完成至少一場挑戰'}，週結算後成為木牌。</p>
                         <p><span className="text-cyan-200">{v2 ? '未登入降階：' : '未參賽保護：'}</span>{v2 ? '連續 7 天未登入降一階；持續未登入每滿 7 天再降一階。同一缺席區間的排名降階會抵扣一次。' : '第一週未參賽會保留排位；連續第二週起，每週降一階。'}</p>
                         <p><span className="text-purple-200">上下限：</span>木牌不會再降，戰神也不會再升；歷史最高排位不會因降階而消失。</p>
                     </div>
@@ -1042,7 +1045,7 @@ const getArenaTierOutcomeText = data => {
     const after = getArenaTier(data.tierAfter);
     switch (data.tierOutcome) {
         case 'placement':
-            return { title: `首次定級：${after.label}`, detail: '歡迎加入英雄競技場聯賽！' };
+            return { title: `首次定級：${after.label}`, detail: '歡迎加入每週聯賽！' };
         case 'promoted':
             return { title: `${before.label} → ${after.label}`, detail: '成功升階！' };
         case 'demoted':
@@ -1733,9 +1736,9 @@ const prepareEngagementOnLogin = (data = {}) => {
     };
 };
 
-const addQualifiedAdventureDay = (data = {}) => {
+const addQualifiedAdventureDay = (data = {}, at = arenaNow()) => {
     const currentEngagement = data.engagement || prepareEngagementOnLogin(data).engagement;
-    const adventureWithFlag = addTrackerDay(currentEngagement.adventure || {}, getTaipeiDateKey());
+    const adventureWithFlag = addTrackerDay(currentEngagement.adventure || {}, getTaipeiDateKey(at));
     return {
         engagement: {
             ...currentEngagement,
@@ -2120,6 +2123,8 @@ const calculateWeeklyArenaResult = ({ userId, userData, range, roster, publicEnt
         participated,
         rank,
         score: currentStats.score,
+        activeDays: currentStats.activeDays,
+        scoringVersion: currentStats.scoringVersion || 1,
         participantCount: arenaEntries.length,
         rewardCount: rank ? (ARENA_RANK_REWARD_COUNTS[rank] || 0) : 0,
         settledAt: new Date().toISOString(),
@@ -2770,7 +2775,7 @@ const WeeklyReport = ({ onBack, onOpenAlbum, onViewLoginCalendar, currentUserId,
     } : { score: 0, correct: 0, sessions: 0, accuracy: null };
     const comparisonRows = [
         { label: isArenaV2Week(range.startMs) ? '競技積分' : '累積戰力', mine: currentStats.score, average: classAverage.score, suffix: ' 分' },
-        { label: isArenaV2Week(range.startMs) ? '通關場次' : '挑戰場次', mine: currentStats.sessions, average: classAverage.sessions, suffix: ' 場' },
+        { label: isDuelWeek(range.startMs) ? '有效場次' : isArenaV2Week(range.startMs) ? '通關場次' : '挑戰場次', mine: currentStats.sessions, average: classAverage.sessions, suffix: ' 場' },
         { label: '答題準確率', mine: currentStats.hasAccuracy ? currentStats.accuracy : null, average: classAverage.accuracy, suffix: '%' }
     ];
     const currentIndex = Math.max(0, currentRank - 1);
@@ -2839,7 +2844,7 @@ const WeeklyReport = ({ onBack, onOpenAlbum, onViewLoginCalendar, currentUserId,
                         <div className="font-retro text-[10px] text-gray-200 mt-2">{todayCheckedIn ? '今日打卡已完成' : '今日尚未完成打卡'}</div>
                     </div>
                     <p className={`font-retro text-[11px] mt-3 leading-relaxed ${todayCheckedIn ? 'text-green-200' : 'text-yellow-100'}`}>
-                        {todayCheckedIn ? '✓ 今日已完成一場遊戲並取得 B 級以上。' : '完成一場遊戲並取得 B 級以上，即可完成今日打卡。'}
+                        {isDuelWeek(arenaNow()) ? (todayCheckedIn ? '✓ 今日打卡已完成' : '單人取得 B 級以上或打完 1 場即時對戰，就能打卡。') : todayCheckedIn ? '✓ 今日已完成一場遊戲並取得 B 級以上。' : '完成一場遊戲並取得 B 級以上，即可完成今日打卡。'}
                     </p>
                     {todayCheckedIn && upcomingAchievement && (
                         <div className="mt-3 border-2 border-purple-400/50 bg-black/35 p-3">
@@ -2928,7 +2933,7 @@ const WeeklyReport = ({ onBack, onOpenAlbum, onViewLoginCalendar, currentUserId,
                 <section className="arena-tier-panel border-2 bg-black/30 overflow-hidden">
                     <div className="flex items-center justify-between p-3 border-b border-yellow-500/30">
                         <div>
-                            <h3 className="font-pixel text-xs text-yellow-300">英雄競技場</h3>
+                            <h3 className="font-pixel text-xs text-yellow-300">每週聯賽</h3>
                             <p className="font-retro text-[9px] text-gray-400 mt-1">為保護隱私，競技場名稱一律使用代稱顯示。</p>
                             <p className="font-retro text-[8px] text-gray-600 mt-0.5">
                                 {usesSharedGroup ? '同階級玩家共用同一張排行榜與結算結果' : '系統會依照近期冒險進度，安排實力接近的對手'}
@@ -3212,7 +3217,7 @@ const LoginCalendar = ({ onBack, userData }) => {
                         </>
                     ) : <p className="font-retro text-xs text-gray-500">點擊日期查看冒險打卡紀錄。</p>}
                 </div>
-                <p className="font-retro text-[10px] text-gray-500 mt-3 leading-relaxed">當天完成一場遊戲並取得 B 級以上，即可打卡；每天最多計算一次。</p>
+                <p className="font-retro text-[10px] text-gray-500 mt-3 leading-relaxed">{isDuelWeek(arenaNow()) ? '單人達 B 級或對戰完賽即可打卡，每天 1 次。' : '當天完成一場遊戲並取得 B 級以上，即可打卡；每天最多計算一次。'}</p>
             </div>
         </div>
     );
@@ -3422,10 +3427,14 @@ const PhraseLibraryMap = ({ progressByGroup = {}, onSelectGroup }) => {
     );
 };
 
-const WorldMap = ({ onSelectNode, onViewJourney, onViewWeeklyReport, onOpenAchievements, onOpenAlbum, rewardSummary = {}, userData, onUltimateChallenge, onViewMistakeNotebook, onLogout, records = {}, advMeta = null, activeTab = 'main', onChangeTab }) => {
+const WorldMap = ({ onDuel, mapPosition, onSelectNode, onViewJourney, onViewWeeklyReport, onOpenAchievements, onOpenAlbum, rewardSummary = {}, userData, onUltimateChallenge, onViewMistakeNotebook, onLogout, records = {}, advMeta = null, activeTab = 'main', onChangeTab }) => {
     const [showGuide, setShowGuide] = useState(false);
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-    const [expandedAdvVolume, setExpandedAdvVolume] = useState(null);
+    const [expandedAdvVolume, setExpandedAdvVolume] = useState(mapPosition?.current?.tab === activeTab ? mapPosition.current.volume : null);
+    const mapScroll = useRef(null);
+    React.useLayoutEffect(() => {
+        if (mapPosition?.current?.tab === activeTab && mapScroll.current) mapScroll.current.scrollTop = mapPosition.current.top;
+    }, [mapPosition]);
     const [showAdvSearch, setShowAdvSearch] = useState(false);
     const [advSearchTerm, setAdvSearchTerm] = useState('');
     const [advSearchResults, setAdvSearchResults] = useState(null);
@@ -3613,7 +3622,11 @@ const WorldMap = ({ onSelectNode, onViewJourney, onViewWeeklyReport, onOpenAchie
                     <span className="font-retro text-[9px] text-gray-300">登出</span>
                 </button>
             </div>
-            <div className="flex-1 overflow-y-auto relative p-4 space-y-6 bg-[url('https://www.transparenttextures.com/patterns/diagmonds-light.png')]">
+            {onDuel && <DuelBanner data={userData} onOpen={() => {
+                mapPosition.current = { tab: activeTab, top: mapScroll.current.scrollTop, volume: expandedAdvVolume };
+                onDuel();
+            }}/>}
+            <div ref={mapScroll} style={import.meta.env.MODE === 'duel' ? { backgroundImage: 'none' } : undefined} className="flex-1 overflow-y-auto relative p-4 space-y-6 bg-[url('https://www.transparenttextures.com/patterns/diagmonds-light.png')]">
                 {showLogoutConfirm && (
                     <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
                         <RPGBorder className="bg-rpg-panel p-6 w-full max-w-xs text-center shadow-2xl">
@@ -4515,12 +4528,12 @@ const JourneyMode = ({ onBack, onViewTrialLog, records = {}, advMeta = null, mis
                     className="arena-tier-record-card mb-3 p-3"
                     data-arena-frame={highestArenaTier.frame}
                     style={getArenaTierStyle(highestArenaTier.id)}
-                    aria-label={`英雄競技場歷史最高排位：${highestArenaTier.shortLabel}`}
+                    aria-label={`每週聯賽歷史最高階級：${highestArenaTier.shortLabel}`}
                 >
                     <div className="relative z-[1] flex items-center gap-3">
                         <ArenaTierBadge tier={highestArenaTier.id} size="lg" showLabel={false} />
                         <div className="min-w-0 flex-1">
-                            <div className="font-pixel text-[9px] text-gray-300">英雄競技場</div>
+                            <div className="font-pixel text-[9px] text-gray-300">每週聯賽</div>
                             <div className="arena-tier-text font-pixel text-sm mt-1">歷史最高排位 · {highestArenaTier.shortLabel}</div>
                             <div className="font-retro text-[10px] text-gray-400 mt-2">
                                 {highestTierDate ? `首次達成：${highestTierDate}` : '完成第一次每週結算後即可定級'}
@@ -5357,7 +5370,7 @@ const AdvLessonHub = ({ node, advMeta, record, onBack, onStudy, onStartQuiz }) =
     );
 };
 
-const StudyMode = ({ unitId, categoryId, data, lessonTitle, onBack, onStartQuiz }) => {
+const StudyMode = ({ duel, onDuel, unitId, categoryId, data, lessonTitle, onBack, onStartQuiz }) => {
     const [viewMode, setViewMode] = useState('card');
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isFlipped, setIsFlipped] = useState(false);
@@ -5521,6 +5534,7 @@ const StudyMode = ({ unitId, categoryId, data, lessonTitle, onBack, onStartQuiz 
                 </div>
             )}
             <div className="flex-shrink-0 bg-black/70 border-t-4 border-rpg-border p-3">
+                <DuelProgress info={duel} onClick={ready => ready ? onDuel() : onStartQuiz()} disabled={!studyData.length}/>
                 <RPGButton onClick={onStartQuiz} color="primary" disabled={studyData.length === 0} className="w-full py-3">
                     <Sword size={16} /> {isAdvanced ? '學完了，開始 10 題挑戰' : '開始挑戰'}
                 </RPGButton>
@@ -5632,7 +5646,7 @@ const PhraseGroupStudy = ({ group, part, onBack, onStartQuiz }) => {
     );
 };
 
-const BattleMode = ({ quizData, optionPool = null, isBoss, isChallenge = false, isPhrase = false, requiresPassingGrade = false, difficulty = 'hard', questionLimit = 20, onComplete, onFlee, currentRecord = null, arenaHistory = {} }) => {
+const BattleMode = ({ duel, quizData, optionPool = null, isBoss, isChallenge = false, isPhrase = false, requiresPassingGrade = false, difficulty = 'hard', questionLimit = 20, onComplete, onFlee, currentRecord = null, arenaHistory = {} }) => {
     // 所有模式都先顯示 menu 選擇作答模式
     const isEasy = !isPhrase && difficulty === 'easy';
     const maxHp = isPhrase ? 3 : (isEasy ? 5 : 3); // 片語固定 3 條命
@@ -5739,6 +5753,7 @@ const BattleMode = ({ quizData, optionPool = null, isBoss, isChallenge = false, 
             isCorrect: false,
             pointsEarned: 0,
             isTimeout: true,
+            mode: currentQ.mode, targetCategory: currentQ.target.category, answeredAt: Math.floor(arenaNow()),
             targetId: currentQ.target.id,
             targetWord: currentQ.target.word,
             targetChinese: currentQ.target.chinese,
@@ -5800,6 +5815,7 @@ const BattleMode = ({ quizData, optionPool = null, isBoss, isChallenge = false, 
             isCorrect: isCorrect,
             pointsEarned: pointsEarned,
             isTimeout: false,
+            mode: currentQ.mode, targetCategory: currentQ.target.category, answeredAt: Math.floor(arenaNow()),
             targetId: currentQ.target.id,
             targetWord: currentQ.target.word,
             targetChinese: currentQ.target.chinese,
@@ -5975,13 +5991,13 @@ const BattleMode = ({ quizData, optionPool = null, isBoss, isChallenge = false, 
 
     if (status === 'victory' || status === 'gameover') {
         const maxPossible = questions.length * 100;
-        const finishBattle = async (retry = false) => {
+        const finishBattle = async (retry = false, goDuel = false) => {
             if (submittingRef.current) return;
             submittingRef.current = true;
             setIsSubmitting(true);
             setSaveError('');
             try {
-                await onComplete({ score, rank: rankData.rank, battleLog, sessionId,
+                await onComplete({ score, rank: rankData.rank, battleLog, sessionId, goDuel,
                     plannedQuestions: questions.length, difficulty, quizMode,
                     completedAtMs: completedAtRef.current,
                     arenaCleared,
@@ -6045,6 +6061,8 @@ const BattleMode = ({ quizData, optionPool = null, isBoss, isChallenge = false, 
                             排行榜成績 {arenaScore.toLocaleString()} / 2,000{!arenaCleared && '（未通關）'}
                         </p>
 
+                        {!isPhrase && <DuelProgress info={duel} logs={battleLog} disabled={isSubmitting}
+                            onClick={() => finishBattle(false, true)}/>}
                         {/* RANKING 表格 */}
                         <div className="w-full bg-black/50 border-2 border-rpg-border p-2 mt-1">
                             <h4 className="text-rpg-accent font-pixel text-[10px] mb-1">- RANKING -</h4>
@@ -6332,6 +6350,10 @@ const App = () => {
     const [weeklyArenaSettlement, setWeeklyArenaSettlement] = useState(null);
     const [triviaAlbumBackView, setTriviaAlbumBackView] = useState('map');
     const [inactivityNotice, setInactivityNotice] = useState(null);
+    const mapPosition = useRef(null);
+    const duelEnabled = isDuelWeek(arenaNow());
+    const duel = useDuelPool(duelEnabled && ['duel', 'study', 'quiz', 'challenge-quiz'].includes(view),
+        currentUser?.uid, userData, LEVEL_MAPPING);
 
     useEffect(() => {
         if (!currentUser?.uid || !userData || loading) return;
@@ -6393,7 +6415,8 @@ const App = () => {
             return;
         }
 
-        // Determine which track to play based on view
+        // DuelArena handles its own lobby and match music.
+        if (view === 'duel') return;
         if (view === 'quiz' || view === 'challenge-quiz' || view === 'phrase-quiz') {
             playMusic('challenge');
         } else {
@@ -6427,7 +6450,7 @@ const App = () => {
         });
     };
 
-    const handleLogin = user => loginFlight.current(user.uid, async () => {
+    const handleLogin = user => loginFlight.current(user.uid, async function loadProfile(retryConflict = true) {
         if (loadedUserId.current === user.uid) return;
         const isCurrentUser = () => auth.currentUser?.uid === user.uid;
         let stage = 'profile-read';
@@ -6437,6 +6460,7 @@ const App = () => {
         };
         setLoginError('');
         reportStage('profile-read');
+        mapPosition.current = null;
         setUserName(user.displayName);
         setCurrentUser(user);
         setLoading(true);
@@ -6518,8 +6542,13 @@ const App = () => {
                 setInactivityNotice(`連續未登入已觸發降階，目前牌位為${getArenaTier(preparedData.arenaTierProgress.currentTier).label}。學習紀錄與歷史最高牌位仍保留。`);
             }
             setWeeklyArenaSettlement(settlementNotification);
-            setView('map');
+            setView(import.meta.env.DEV && import.meta.env.MODE === 'duel' && new URLSearchParams(location.search).has('combat') ? 'duel' : 'map');
         } catch (e) {
+            // Another device may have settled the week since our first read.
+            // Re-read once and run the same transaction guard against fresh data.
+            if (retryConflict && isCurrentUser() && e.code === 'startup/arena-state-changed') {
+                return await loadProfile(false);
+            }
             console.error(`Error loading user data (${stage}):`, e);
             if (isCurrentUser()) {
                 setLoginError(getDataLoadErrorMessage(e, stage));
@@ -6683,6 +6712,7 @@ const App = () => {
         const savedArena = await saveArenaAttempt({ db, userId: auth.currentUser.uid, result,
             mode: view, unit: String(selectedNode?.id || challengeUnits.join(',')) });
         updatedUserData.arenaHistory = savedArena.history;
+        Object.assign(updatedUserData, savedArena.learning);
         if (savedArena.attempt.exclusionReason === 'closed-week') {
             window.alert('這一回的週次已結束，已保留練習紀錄，但不再更動已結算的聯賽分數。');
         }
@@ -7074,9 +7104,9 @@ const App = () => {
             updatesForFirestore.trialHistory = updatedHistory;
         }
 
-        // 冒險打卡只有一種：當天完成一場 B 級以上戰鬥才計入，並同步增加累積冒險天數。
-        if (CHECK_IN_GRADES.includes(result.rank)) {
-            const adventureResult = addQualifiedAdventureDay(updatedUserData);
+        // 單人維持 B 級以上，與對戰共用當日印章。
+        if (CHECK_IN_GRADES.includes(result.rank) && savedArena.attempt.exclusionReason !== "closed-week") {
+            const adventureResult = addQualifiedAdventureDay(updatedUserData, result.completedAtMs);
             if (adventureResult.changed) {
                 updatedUserData.engagement = adventureResult.engagement;
                 updatesForFirestore.engagement = adventureResult.engagement;
@@ -7112,7 +7142,7 @@ const App = () => {
         }
         setUserData(updatedUserData);
         if (result.retry) setBattleKey(prev => prev + 1);
-        else setView('map');
+        else setView(result.goDuel && duelEnabled ? 'duel' : 'map');
     };
 
     const handleNodeSelect = async (node) => {
@@ -7288,9 +7318,9 @@ const App = () => {
     const commitMistakeChange = async change => {
         const userId = auth.currentUser?.uid;
         if (!userId || !userData) throw new Error('登入已失效，請重新登入後再試。');
-        const mistakeStats = await saveMistakeNotebookChange(db, userId, change);
+        const { mistakeStats, duelWallet } = await saveMistakeNotebookChange(db, userId, { ...change, includeWallet: true });
         if (auth.currentUser?.uid === userId) {
-            setUserData(previous => previous ? { ...previous, mistakeStats } : previous);
+            setUserData(previous => previous ? { ...previous, mistakeStats, duelWallet } : previous);
         }
         return mistakeStats;
     };
@@ -7372,7 +7402,10 @@ const App = () => {
 
         switch (view) {
             case 'login': return <LoginScreen errorMessage={loginError} canRetry={Boolean(currentUser)} onRetry={() => auth.currentUser && handleLogin(auth.currentUser)} />;
-            case 'map': return <WorldMap onLogout={handleLogout} onSelectNode={handleNodeSelect} onViewJourney={() => { playSound('click'); setView('journey'); }} onViewWeeklyReport={() => { playSound('click'); setView('weekly-report'); }} onOpenAchievements={() => { playSound('click'); setView('achievement-hall'); }} onOpenAlbum={() => { playSound('click'); setTriviaAlbumBackView('map'); setView('trivia-album'); }} rewardSummary={getPendingRewardSummary(userData)} userData={userData} onUltimateChallenge={() => { playSound('click'); setView('challenge-setup'); }} onViewMistakeNotebook={() => { playSound('click'); setView('mistake-notebook'); }} records={userData?.levelRecords} advMeta={advMeta} activeTab={worldTab} onChangeTab={setWorldTab} />;
+            case 'duel': return <DuelArena uid={currentUser.uid} data={userData} info={duel}
+                onSaved={next => { if (auth.currentUser?.uid === currentUser.uid) setUserData(next); }}
+                addDay={addQualifiedAdventureDay} back={() => setView('map')}/>;
+            case 'map': return <WorldMap mapPosition={mapPosition} onDuel={duelEnabled ? () => setView('duel') : null} onLogout={handleLogout} onSelectNode={handleNodeSelect} onViewJourney={() => { playSound('click'); setView('journey'); }} onViewWeeklyReport={() => { playSound('click'); setView('weekly-report'); }} onOpenAchievements={() => { playSound('click'); setView('achievement-hall'); }} onOpenAlbum={() => { playSound('click'); setTriviaAlbumBackView('map'); setView('trivia-album'); }} rewardSummary={getPendingRewardSummary(userData)} userData={userData} onUltimateChallenge={() => { playSound('click'); setView('challenge-setup'); }} onViewMistakeNotebook={() => { playSound('click'); setView('mistake-notebook'); }} records={userData?.levelRecords} advMeta={advMeta} activeTab={worldTab} onChangeTab={setWorldTab} />;
             case 'weekly-report': return <WeeklyReport
                 onBack={() => { playSound('click'); setView('map'); }}
                 onOpenAlbum={() => { playSound('click'); setTriviaAlbumBackView('weekly-report'); setView('trivia-album'); }}
@@ -7397,7 +7430,7 @@ const App = () => {
                 onStudy={() => { playSound('click'); setSelectedCategory('vocab'); setView('study'); }}
                 onStartQuiz={() => { playSound('click'); setView('quiz'); }}
             />;
-            case 'study': return <StudyMode
+            case 'study': return <StudyMode duel={duel} onDuel={() => setView('duel')}
                 unitId={selectedNode?.id}
                 categoryId={selectedCategory}
                 lessonTitle={selectedNode?.type === 'adv' ? (advMeta?.titles?.[String(selectedNode?.lesson)] || `進階單字 第 ${selectedNode?.lesson} 課`) : null}
@@ -7435,6 +7468,7 @@ const App = () => {
                 return <BattleMode
                     key={battleKey}
                     quizData={getQuizData()}
+                    duel={duel}
                     optionPool={isPhraseChallenge ? getPhraseChallengeOptionPool(challengeUnits) : getUnitOptionPool()}
                     isBoss={selectedNode?.type === 'boss'}
                     isChallenge={view === 'challenge-quiz'}
@@ -7458,7 +7492,7 @@ const App = () => {
                 {/* 老師後台鎖頭按鈕 - 右上角 */}
                 {/* 老師後台鎖頭按鈕 - 已移除 */}
 
-                <div className="bg-rpg-bg w-full aspect-[9/16] sm:aspect-[3/4] rounded-lg border-4 border-black overflow-hidden relative shadow-inner">
+                <div data-duel-screen={duelEnabled ? view : undefined} className="bg-rpg-bg w-full aspect-[9/16] sm:aspect-[3/4] rounded-lg border-4 border-black overflow-hidden relative shadow-inner">
                     <div className="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))] z-10 pointer-events-none bg-[length:100%_2px,3px_100%]"></div>
                     <div className="relative z-0 h-full overflow-hidden">{renderContent()}</div>
 
@@ -7763,6 +7797,9 @@ const PhraseLibraryPreviewLab = () => {
 };
 
 const RootApp = () => {
+    if (import.meta.env.DEV && import.meta.env.MODE === 'duel' && location.search.includes('trial-report=1')) {
+        return <main className="mx-auto max-w-md h-screen"><TeacherDashboard onClose={() => location.assign('/')}/></main>;
+    }
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('mistake-preview') === '1') {
         return <React.Suspense fallback={<div>載入測試畫面…</div>}><MistakeNotebookPreview /></React.Suspense>;
     }

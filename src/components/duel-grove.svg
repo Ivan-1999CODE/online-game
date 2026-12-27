@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" preserveAspectRatio="none" shape-rendering="crispEdges">
+<defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#170f46"/><stop offset=".45" stop-color="#28447d"/><stop offset=".76" stop-color="#3dcfa7"/><stop offset="1" stop-color="#154157"/></linearGradient>
+  <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#89f3bf"/><stop offset=".2" stop-color="#249999"/><stop offset="1" stop-color="#1f1a55"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#dcff8f" stop-opacity=".85"/><stop offset="1" stop-color="#20ffc2" stop-opacity="0"/></radialGradient>
+  <pattern id="stars" width="51" height="33" patternUnits="userSpaceOnUse"><path fill="#acf8ff" d="M0 3h1v1H0zM24 16h2v1h-2zM41 28h1v1h-1zM9 22h1v1H9z"/></pattern>
+  <g id="fly"><circle r="8" fill="url(#glow)"/><path fill="#f6ffa9" d="M-1-2h2v4h-2zM-2-1h4v2h-4z"/></g>
+  <path id="pine" d="M0 0l-5 11h3l-7 11h5l-8 10h10v8h4v-8h10L4 22h5L2 11h3Z"/>
+  <g id="bank">
+    <path fill="#142448" d="M0 0h27v33h5v20h5v24h5v7h9v5h22v5H0Z"/>
+    <path fill="#245266" d="M25 26h2v21h4v20h3v13h5v5h-8v-9h-4V58h-2z"/>
+    <path fill="#101939" d="M0 0h88v9H77v7H64v6H48v8H31v6H0Z"/>
+    <path fill="#265d70" d="M30 29h16v-8h12v-3h11v-4h8v4h-6v6H59v4H49v5H30z"/>
+    <path fill="#209887" d="M37 33h12v-5h8v4h-4v3H37zM66 23h6v-4h5v2h-4v4h-7z"/>
+    <path fill="#167078" d="M46 32h1v18h-1zM61 22h1v17h-1zM42 30h1v11h-1z"/>
+    <path fill="#101632" d="M0 70h8v5h11v5h18v6h17v6h17v7h17v6h-9v3h-9v6h-8v6H0z"/>
+    <path fill="#178077" d="M0 78h21v4h19v4h14v5h17v6h14v3H66v-5H47v-5H28v-4H0z"/>
+    <path fill="#60e1a3" d="M21 82h11v1H21zM42 86h8v1h-8zM55 92h10v1H55zM71 97h11v1H71z"/>
+    <path fill="#71c8d4" d="M13 90h4v14h-4zM26 96h3v10h-3zM51 104h3v6h-3z"/>
+    <path fill="#9273ed" d="M5 91v-5h4v-3h12v3h4v5zM21 98v-4h4v-2h7v2h2v4zM47 105v-4h10v4z"/>
+    <path fill="#e2c9ff" d="M8 86h5v2H8zM17 84h3v2h-3zM26 93h3v2h-3z"/>
+    <use href="#fly" x="15" y="66"/><use href="#fly" x="47" y="50"/><use href="#fly" x="62" y="39"/><use href="#fly" x="66" y="80"/>
+  </g>
+</defs>
+<path fill="url(#sky)" d="M0 0h240v120H0z"/><path fill="url(#stars)" d="M0 0h240v74H0z"/>
+<circle cx="164" cy="37" r="28" fill="url(#glow)"/><path fill="#e3ffdd" d="M164 24a14 14 0 1 0 13 20a15 15 0 0 1-13-20Z"/>
+<path fill="#2e818b" d="M0 65h36V52h16v6h20v7h18v6h33v4h32v-9h12v-7h16v-6h33v5h24v29H0Z"/>
+<g fill="#20526c"><use href="#pine" x="52" y="39"/><use href="#pine" x="73" y="50"/><use href="#pine" x="92" y="53"/><use href="#pine" x="144" y="60"/><use href="#pine" x="166" y="49"/><use href="#pine" x="192" y="34"/></g>
+<g fill="#153752"><use href="#pine" x="46" y="54"/><use href="#pine" x="83" y="56"/><use href="#pine" x="175" y="53"/><use href="#pine" x="202" y="43"/></g>
+<path fill="url(#lake)" d="M0 84h240v36H0z"/><path fill="#aeffbe" d="M93 86h52v1H93zM126 90h30v1h-30zM68 88h28v1H68zM86 94h51v2H86zM108 101h19v1h-19zM137 98h39v1h-39zM90 110h8v1h-8zM147 107h16v1h-16z"/>
+<use href="#bank"/><use href="#bank" transform="translate(240 0) scale(-1 1)"/>
+<use href="#fly" x="99" y="43"/><use href="#fly" x="76" y="60"/><use href="#fly" x="154" y="68"/><use href="#fly" x="178" y="91"/>
+</svg>

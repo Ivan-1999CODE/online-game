@@ -1,0 +1,49 @@
+.duel button.friend-open { background:linear-gradient(#255b68,#15374b); border-color:#57d5cf; color:#bbfff3; font-size:17px }
+.friends header span { font-size:13px; color:var(--mint); justify-self:end }
+.friends button { display:flex; justify-content:center; align-items:center; gap:6px }
+.friends .duel-options button { justify-content:flex-start }
+.friends form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px }
+.friends input { min-width:0; padding:7px 4px; text-align:center; letter-spacing:.08em; background:#120c20; color:var(--gold); border:2px solid var(--rim); border-radius:6px; font-size:18px; caret-color:var(--gold) }
+.friends input::placeholder { color:#c4b8d6; font-size:15px }
+.friends input:focus-visible,.friend-accounts a:focus-visible { outline:2px solid var(--mint); outline-offset:2px }
+.friend-pick,.friend-accounts { display:flex; align-items:center; justify-content:space-between; gap:6px }
+.friend-pick { padding:6px 12px; background:radial-gradient(ellipse 50% 90% at center,#71449488,transparent) }
+.friend-accounts a,.friend-accounts button { flex:1; font-size:13px }
+.friend-accounts a { display:grid; place-items:center; min-height:44px; background:#322441; border:1px solid #77578b; border-radius:5px }
+.friend-accounts a[aria-current],.friend-accounts a:hover { color:var(--gold); border-color:var(--gold) }
+.friend-seat,.friend-rules { background:#120e23; border:1px solid #674b81; padding:10px; border-radius:6px; display:grid; align-content:center; gap:6px }
+.friend-seat { padding-inline:4px; justify-items:center }
+.friend-portrait { display:grid; place-items:center }
+.friend-seat > small { color:var(--gold); font-size:12px }
+.friend-badge { display:grid; gap:2px; justify-items:center; margin:3px 0 }
+.friends .friend-badge small,.friends .friend-borrow { font-size:12px; line-height:1.45 }
+.friends .friend-badge small:first-child { color:var(--mint); font-weight:700 }
+.friends .friend-badge [role=img] { display:inline-block; vertical-align:middle; margin-right:3px; width:15px; height:15px }
+.friends .combat-count .duel-two { align-items:center }
+.friends .combat-count { padding-top:12px }
+.friends .combat-result .duel-result { align-items:start }
+.friends .combat-result .duel-list:empty { display:none }
+.friends .combat-result .duel-result > div { display:flex; flex-direction:column; align-items:center }
+.friends .duel-result > b { align-self:center }
+.friends .combat-result .friend-badge, .friends .combat-result .friend-borrow { min-height:56px; align-content:center }
+.friend-rules b { color:var(--gold); font-size:14px }
+.friend-rules small { text-align:left; line-height:1.55 }
+.friend-live { padding:4px; background:#100c20 }
+.duel .friend-quit { position:absolute; top:48px; right:8px; z-index:5; border-color:var(--rose); background:#722441 }
+@container (max-height:575px) {
+    .friends .duel-stack { padding:7px; gap:7px }
+    .friends .combat-cards .combat-status,.friends .combat-cards .duel-meter { margin-inline:-7px }
+    .friend-rules { padding:6px; gap:3px }
+    .friend-rules small { font-size:12px }
+    .friends .friend-portrait { zoom:.8 }
+    .friends .friend-seat { gap:3px; padding-block:6px }
+    .friends .combat-count b { font-size:54px }
+    .friends .combat-count h2 { font-size:20px }
+    .friends .primary { font-size:17px; padding:6px }
+    .friends .combat-chain { display:none }
+    .friends .friend-live { font-size:12px; padding:2px }
+    .friends .combat-stage { height:138px }
+    .friends .combat-cards .duel-options button { min-height:49px }
+    .friends .friend-pick { padding-block:0 }
+    .friend-accounts a { min-height:40px }
+}

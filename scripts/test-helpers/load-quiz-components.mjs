@@ -23,10 +23,11 @@ export async function loadQuizComponents() {
         },
         bundle: true,
         write: false,
+        loader: { '.css': 'empty' },
         platform: 'node',
         format: 'cjs',
         packages: 'external',
-        define: { 'import.meta.env.DEV': 'false' },
+        define: { 'import.meta.env.DEV': 'false', 'import.meta.env.MODE': '"test"', 'import.meta.env.VITE_DUEL_START': 'undefined' },
         plugins: [{
             name: 'quiz-test-boundaries',
             setup(context) {
@@ -34,6 +35,10 @@ export async function loadQuizComponents() {
                     contents: `export const audioCalls = [];
                         export const speakText = (...args) => audioCalls.push(args);
                         export const playSound = () => {};
+                        export const prepareVictory = () => {};
+                        export const playVictory = () => {};
+                        export const stopVictory = () => {};
+                        export const playReelPhase = () => {};
                         export const playMusic = () => {};
                         export const stopMusic = () => {};
                         export const setMute = () => {};

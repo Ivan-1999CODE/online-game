@@ -1,5 +1,10 @@
+import { trialAnswers } from './duel-trial.js';
 import { doc, setDoc, getDocFromServer, serverTimestamp, runTransaction } from 'firebase/firestore';
-import { arenaWeekRange, getArenaWeeklyStats, makeArenaAttempt, isArenaV2Week, qualifyArenaSubmission } from './arena-scoring.js';
+import { soloPractice } from './duel-questions.js';
+import { soloWords, studyUpdate } from './duel-study.js';
+import { advanceSeason } from './duel-season.js';
+import { playerWallet, reward } from './duel-rewards.js';
+import { isDuelWeek, arenaWeekRange, getArenaWeeklyStats, makeArenaAttempt, isArenaV2Week, qualifyArenaSubmission } from './arena-scoring.js';
 import { applyArenaInactivity, normalizeArenaTierProgress } from './arena-tiers.js';
 import { maskArenaName } from './arena-simulations.js';
 
@@ -54,15 +59,30 @@ export const saveArenaAttempt = async ({ db, userId, result, mode, unit }) => {
         const data = snapshot.data();
         const history = data.arenaHistory || {};
         // An acknowledged attempt is immutable even if retried from another device.
-        if (history[attempt.id]) return { history, attempt: history[attempt.id] };
+        if (history[attempt.id]) return { history, attempt: history[attempt.id], learning: {
+            duelWallet: data.duelWallet, duelPractice: data.duelPractice, soloSamples: data.soloSamples, duelStudy: data.duelStudy
+        } };
         const acceptedAttempt = qualifyArenaSubmission(attempt, arenaNow());
         const next = { ...history, [attempt.id]: acceptedAttempt };
-        transaction.update(ref, { arenaHistory: next });
+        const learning = isDuelWeek(range.startMs) ? soloPractice(data, result) : {};
+        if (isDuelWeek(range.startMs) && acceptedAttempt.arenaEligible !== false) {
+            learning.duelTrial = trialAnswers(data.duelTrial, result.completedAtMs, (result.battleLog || [])
+                .filter(log => log.targetSeries !== 'phrases').map(log => ({ word: log.targetWord, correct: log.isCorrect })));
+        }
+        if (isDuelWeek(range.startMs) && acceptedAttempt.completed && acceptedAttempt.totalQuestions === acceptedAttempt.plannedQuestions
+            && acceptedAttempt.arenaEligible !== false) {
+            learning.duelWallet = reward(playerWallet(data), 'solo', result.completedAtMs,
+                { perfect: acceptedAttempt.correctCount === acceptedAttempt.totalQuestions, hits: acceptedAttempt.correctCount });
+            const answers = soloWords(result);
+            learning.duelWallet = advanceSeason(learning.duelWallet,answers,false,result.completedAtMs,arenaNow());
+            Object.assign(learning,studyUpdate(data.duelStudy,answers,result.completedAtMs));
+        }
+        transaction.update(ref, { arenaHistory: next, ...learning });
         if (isArenaV2Week(range.startMs) && acceptedAttempt.arenaEligible !== false) {
             transaction.set(doc(db, 'weeklyLeaderboard', `${range.startMs}_${userId}`),
                 publicArenaSummary(userId, { ...data, arenaHistory: next }, range));
         }
-        return { history: next, attempt: acceptedAttempt };
+        return { history: next, attempt: acceptedAttempt, learning };
     });
 };
 

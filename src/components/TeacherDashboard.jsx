@@ -1,3 +1,5 @@
+import { trialReport } from '../utils/duel-trial.js';
+import { arenaDateKey, isDuelWeek } from '../utils/arena-scoring.js';
 import React, { useEffect, useState } from 'react';
 import { collection, doc, getDoc, getDocs } from "firebase/firestore";
 import { db } from "../config/firebase";
@@ -543,6 +545,17 @@ const TeacherDashboard = ({ onClose }) => {
                         className="h-full overflow-y-auto p-2"
                         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4rem)' }}
                     >
+                        {isDuelWeek(Date.now()) && <details className="mb-2 bg-white text-slate-800 text-sm rounded-xl p-3">
+                            <summary className="cursor-pointer font-bold text-indigo-800">即時對戰試玩 · 本週與前 4 週</summary>
+                            <p className="text-xs mt-2">回訪指同週至少 2 天完賽。隔日只計前一天對戰錯字的第一次重答。升階依已結算人數，未達條件可重複。</p>
+                            {trialReport(students, Date.now()).map((row, i) => <div className="border-t mt-2 pt-2" key={row.start}>
+                                <b>{arenaDateKey(row.start)} 起 {i === 0 && '· 進行中'}</b>
+                                <p>回訪 {row.returned} / {row.players} 人 · 隔日答對 {row.correct} / {row.tried} 題
+                                    {row.tried > 0 && '（' + Math.round(row.correct / row.tried * 100) + '%）'}</p>
+                                {i > 0 && <><p>升階 {row.promoted} / {row.settled} 人</p>
+                                    <p>分數不足 {row.score} · 天數不足 {row.days} · 名次未達 {row.rank}</p></>}
+                            </div>)}
+                        </details>}
                         <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                             <table className="w-full text-left">
                                 <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">

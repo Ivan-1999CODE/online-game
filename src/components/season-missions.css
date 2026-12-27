@@ -1,0 +1,37 @@
+.duel .season-hero { background:none }
+.season-link svg, .season-detail svg { display:inline; vertical-align:middle }
+.season-deadline { font-size:13px; color:#e0d2f9 }
+.season-deadline b { color:var(--mint) }
+.season-goal {
+    --accent:var(--mint);
+    display:grid;
+    grid-template-columns:94px 1fr;
+    background:linear-gradient(115deg,#392953,#231937);
+    border:1px solid #72568b;
+    border-radius:9px;
+    padding:10px;
+    gap:12px;
+}
+.season-goal[data-kind=coins] { --accent:var(--gold) }
+.season-goal[data-kind=games] { --accent:var(--rose) }
+.season-portrait {
+    display:grid; place-items:center; border-radius:6px;
+    background:radial-gradient(ellipse at 50% 84%,#ffffff38 22%,transparent 24%),
+        radial-gradient(#ffffff30 1px,transparent 1px) 0 0/12px 12px,
+        linear-gradient(#15112b,color-mix(in srgb,var(--accent) 24%,#191333));
+}
+.season-detail { display:grid; gap:6px; font-size:13px }
+.season-detail h3 { font-size:17px; color:var(--accent) }
+.season-detail b { color:var(--accent) }
+.season-detail .duel-meter > div { background:var(--accent) }
+.duel .season-missions button { font-size:15px; padding:5px }
+.duel .season-missions button:disabled { text-shadow:none; box-shadow:none }
+.duel .season-missions button:focus-visible { outline:3px solid var(--mint); outline-offset:-4px }
+.season-goal .shop-notes { grid-column:1/-1 }
+.season-rules { text-align:left; display:grid; gap:6px }
+@container (max-width:355px) {
+    .season-goal { padding:7px; gap:8px; grid-template-columns:76px 1fr }
+    .season-portrait svg { width:74px; height:74px }
+    .season-detail h3 { font-size:15px }
+    .season-detail h3 small, .season-deadline { font-size:12px }
+}

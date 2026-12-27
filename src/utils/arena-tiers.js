@@ -1,4 +1,4 @@
-import { ARENA_V2_START, ARENA_WEEK_MS, ARENA_PROMOTION_REQUIREMENTS, isArenaV2Week } from './arena-scoring.js';
+import { ARENA_V2_START, ARENA_WEEK_MS, getArenaWeeklyScoringVersion, promotionRequirements, isArenaV2Week } from './arena-scoring.js';
 import { recordStudentOnlineDay } from './student-online-days.js';
 export const ARENA_TIER_PROGRESS_VERSION = 1;
 
@@ -219,7 +219,7 @@ export const settleArenaTier = ({
     let consecutiveInactiveWeeks = normalizedProgress.consecutiveInactiveWeeks;
     const v2 = isArenaV2Week(numericWeekStart);
     const activity = v2 ? { anchorAt: ARENA_V2_START, processed: 0, credits: [], ...normalizedProgress.activity } : null;
-    const requirement = ARENA_PROMOTION_REQUIREMENTS[tierBefore];
+    const requirement = promotionRequirements(getArenaWeeklyScoringVersion(numericWeekStart))[tierBefore];
     const blockedByInactivity = v2 && Number(activity.lastDemotedAt) >= numericWeekStart
         && Number(activity.lastDemotedAt) <= numericWeekStart + ARENA_WEEK_MS;
     const qualified = !v2 || (score >= requirement.score && activeDays >= requirement.days && !blockedByInactivity);

@@ -1,0 +1,206 @@
+.tea-portrait, .tea-entry, .tea-bounce {
+    position:relative; display:inline-grid; place-items:center; vertical-align:middle; line-height:0;
+}
+.tea-portrait {
+    width:var(--diameter); height:var(--diameter); isolation:isolate;
+    --lift:-14%; --spread:.78;
+}
+.tea-portrait.framed {
+    --lift:-27%; --spread:1;
+    background:radial-gradient(circle at 50% 50%,#ac5133 0%,#5b212b 41%,#2d1024 52%,transparent 54%);
+    filter:drop-shadow(0 3px 3px #150b25b3);
+}
+.tea-portrait.tea-orbit-frame {
+    background:radial-gradient(circle,#23667c 0%,#162d66 36%,#281855 51%,transparent 53%);
+    filter:drop-shadow(0 0 4px #57e7ff77) drop-shadow(0 2px 2px #150b25);
+}
+.tea-rim { position:absolute; inset:0; width:100%; height:100%; z-index:-1; pointer-events:none }
+.tea-orbit { transform-origin:100px 100px; animation:tea-orbit 7.8s linear infinite }
+.tea-glint { animation:tea-glint 2.4s ease-in-out infinite }
+@keyframes tea-orbit { to { transform:rotate(360deg) } }
+@keyframes tea-glint { 0%,100% { opacity:.33 } 40%,58% { opacity:1 } }
+.tea-entry { pointer-events:none; isolation:isolate }
+.tea-bounce { transform-origin:50% 96%; animation:tea-hop 1.25s both; z-index:1 }
+.tea-step, .tea-wave, .tea-drop { position:absolute; pointer-events:none; opacity:0; z-index:0 }
+.tea-step, .tea-drop.tea-boba:before, .tea-badge {
+    background:radial-gradient(circle at 33% 23%,#ffebbd 4%,#914344 12%,#30112b 49%,#170b1e 65%,#aa6241);
+    box-shadow:0 0 0 1px #ffc575; border-radius:50%;
+}
+.tea-badge { display:inline-block; margin-right:5px; width:11px; height:11px }
+.tea-step { width:49%; aspect-ratio:1; bottom:0; left:25%; animation:tea-step .78s both }
+.tea-wave { width:98%; height:20%; bottom:-4%; border:3px solid #fff1c4; border-radius:50%;
+    box-shadow:0 0 0 2px #b95428,inset 0 0 0 2px #ffb75a; animation:tea-wave .42s .77s both }
+.tea-drop { inset:0; animation:tea-spray .46s calc(.76s + var(--lag)) both }
+.tea-drop:before { content:""; position:absolute; left:43%; bottom:2%; width:14%; aspect-ratio:1.4;
+    border-radius:80% 35% 75% 55%; background-color:#ffe5a7; box-shadow:inset 1px 2px #fff5ce,0 1px 1px #934a2a }
+.tea-boba:before { width:17%; aspect-ratio:1 }
+/* The jump peaks at 0.48 s, lands at 0.78 s and settles during the existing countdown. */
+@keyframes tea-hop {
+    0% { transform:none }
+    14% { transform:translateY(1%) scale(1.09,.86) rotate(-5deg); animation-timing-function:cubic-bezier(.18,.68,.35,1) }
+    38% { transform:translateY(var(--lift)) rotate(6deg); animation-timing-function:cubic-bezier(.55,0,.85,.5) }
+    62% { transform:translateY(1%) scale(1.14,.82) rotate(-2deg); animation-timing-function:ease-out }
+    76% { transform:translateY(-6%) scale(.97,1.02) }
+    87% { transform:scale(1.03,.97) }
+    100% { transform:none }
+}
+@keyframes tea-step {
+    from { transform:translate(-140%,4%) scale(.25) }
+    22% { transform:scale(1,.5); opacity:.75 }
+    60% { transform:scale(1); opacity:1 }
+    to { transform:translateY(23%) scale(1.3,.2); opacity:0 }
+}
+@keyframes tea-wave {
+    from { opacity:0; transform:scale(.35) }
+    18% { opacity:1 }
+    to { opacity:0; transform:scale(1.95,1.45) }
+}
+@keyframes tea-spray {
+    from { opacity:0; transform:scale(.55); animation-timing-function:ease-out }
+    38% { opacity:1; transform:translate(calc(var(--dx)*var(--spread)*.78),var(--dy)); animation-timing-function:ease-in }
+    to { opacity:0; transform:translate(calc(var(--dx)*var(--spread)),5%) scale(.72) }
+}
+/* Start when the pairing panels finish sliding into place. */
+.entry-field .tea-entry > * { animation-delay:.45s }
+.entry-field .tea-entry .tea-wave { animation-delay:1.22s }
+.entry-field .tea-entry .tea-drop { animation-delay:calc(1.21s + var(--lag)) }
+.entry-field .tea-portrait:not(.framed) { --lift:-9% }
+.combat-fighter .tea-portrait { zoom:clamp(.68,calc(14cqh / 96px),1.1) }
+.combat-fighter .tea-portrait .duel-art { zoom:1 }
+@media (prefers-reduced-motion:reduce) {
+    .tea-orbit,.tea-glint,.tea-bounce,.tea-step,.tea-wave,.tea-drop { animation:none }
+    .duel .tea-show button.tea-play { display:none }
+    .duel .tea-show small.tea-reduced { display:block }
+}
+.duel .tea-show .tea-reduced { display:none }
+.tea-actions { display:flex; align-items:center; justify-content:center; gap:8px; grid-column:1/-1 }
+.tea-info { display:grid; justify-items:center; gap:5px }
+.tea-show > small { grid-column:1/-1 }
+.duel .tea-show small { color:#ffeaca }
+.duel .tea-actions button[aria-pressed=true] { color:#321627; background:#ffe1a7 }
+.duel .tea-page { gap:12px; max-width:540px; margin:auto; padding-bottom:32px }
+.tea-heading,.tea-controls > div,.tea-demo > div { display:flex; align-items:center; justify-content:space-between; gap:7px }
+.tea-heading span,.tea-progress b,.tea-show strong { color:var(--gold) }
+.tea-heading span { font-variant-numeric:tabular-nums; font-size:19px }
+.tea-show {
+    display:grid; grid-template-columns:1fr 1fr; place-items:center; gap:8px; position:relative; padding:12px; overflow:hidden;
+    border:1px solid #966149; border-radius:12px;
+    background:radial-gradient(ellipse at 50% 75%,#ffb63a33,transparent 55%),
+        radial-gradient(circle at 24% 40%,#ab532d 0,#5a2a41 35%,#2b152e 67%,#150e27 100%);
+}
+.tea-show:before {
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:radial-gradient(circle,#ffdb8399 1px,transparent 1.6px) 12px 5px/53px 41px,
+        radial-gradient(circle,#fff9d955 1.5px,transparent 2px) 0 0/83px 63px;
+}
+.tea-show.tea-night {
+    border-color:#5c9bb4;
+    background:radial-gradient(ellipse at 24% 45%,#165679,#211b4d 48%,#130e2b 95%);
+}
+.duel .tea-night button {
+    color:#bdfff5; border-color:#6ce4e6; background:#173553;
+}
+.tea-title,.tea-show button { display:flex; align-items:center; gap:6px; position:relative }
+.tea-title { color:#ffebbc; letter-spacing:1px; font-size:14px }
+.tea-show strong { font-size:23px; text-shadow:0 2px 2px #1e0b19 }
+.duel .tea-show button { padding:6px 10px; font-size:14px; border-color:#ebad68; background:#431f32; color:#ffe5a7 }
+.tea-meter { display:block; height:9px; background:#0f0b20; border-radius:8px; margin:8px 0; overflow:hidden }
+.tea-meter i { display:block; height:100%; background:linear-gradient(90deg,#ff9760,#ffde7b) }
+.tea-progress { text-align:left; font-variant-numeric:tabular-nums }
+.tea-controls,.tea-milestones,.tea-demo {
+    border-radius:9px; border:1px solid #564164; background:#160f26; padding:10px 12px;
+}
+.tea-controls { display:grid; gap:9px }
+.tea-controls button { flex:1; font-size:14px; max-width:33% }
+.tea-controls button[role=switch] { max-width:55% }
+.duel .tea-controls [aria-pressed=true],.duel .tea-controls [aria-checked=true],.tea-demo a[aria-current] {
+    border-color:#ffd585; background:#59302b; color:#ffdf98;
+}
+.duel .tea-controls [data-frame=orbit][aria-pressed=true] {
+    background:linear-gradient(#214b6e,#292055); border-color:#6ce4e6; color:#bdfff5;
+}
+.tea-milestones { padding:0; list-style:none; margin:0 }
+.tea-milestones li { display:grid; grid-template-columns:52px 1fr 18px 62px; align-items:center; gap:6px;
+    text-align:left; padding:9px 10px; color:#c7badc }
+.tea-milestones li + li { border-top:1px solid #3c2a4e }
+.tea-milestones .earned { color:#ffe0a4 }
+.tea-milestones .earned svg { color:var(--mint) }
+.tea-milestones li > small { text-align:right }
+.tea-milestones .earned > small { color:var(--mint) }
+.tea-milestones .next { color:white; background:#3a2745 }
+.tea-notes { text-align:left; color:#e4daf7; font-size:14px; line-height:1.65 }
+.tea-notes p { margin-top:6px }
+.tea-demo > div { margin:8px 0; flex-wrap:wrap }
+.tea-demo a { display:grid; place-items:center; min-height:44px; flex:1; font-size:13px;
+    border:1px solid var(--rim); border-radius:6px; color:#fff; text-decoration:none }
+.tea-demo a:hover,.tea-demo a:focus-visible { outline:2px solid var(--mint) }
+.duel-stage:has(.duel-steps) .tea-portrait .duel-art { zoom:1 }
+@container (max-height:730px) { .duel-stage .tea-portrait { zoom:.76 } }
+@container (max-height:575px) { .duel-stage .tea-portrait { zoom:.56 } }
+@container (max-width:370px) { .duel .duel-equipped { gap:4px; flex-wrap:wrap } .duel .duel-equipped span { font-size:12px } }
+
+/* Hero collection */
+.duel .hero-album { gap:11px; font-variant-numeric:tabular-nums }
+.duel button.album-feature {
+    display:grid; grid-template-columns:auto 1fr auto; gap:11px; align-items:center;
+    text-align:left; border:1px solid #c69056; border-radius:10px; padding:10px 12px;
+    background:radial-gradient(circle,#ffdb8355 1px,transparent 1.4px) 4px 9px/41px 35px,
+        radial-gradient(circle at 14% 50%,#9c4b29,transparent 34%),linear-gradient(108deg,#562439,#291934 67%);
+}
+.album-feature .tea-meter { height:6px; margin:5px 0 }
+.album-feature b { font-size:17px; color:#ffe8bc }
+.album-feature > svg { color:var(--gold) }
+.album-tools,.album-tools > div { display:flex; gap:6px; align-items:center }
+.album-tools { justify-content:space-between }
+.duel .album-tools button { font-size:14px; padding:6px 11px; border-width:1px }
+.duel .album-tools [aria-pressed=true] { color:#2a1838; border-color:#aafbf3; background:#91f4de }
+.duel .album-tools [aria-pressed=true]:focus-visible { outline-color:#48205c; outline-offset:-5px }
+.duel .album-grid .duel-cell { gap:3px; padding:9px 2px 7px; border-width:1px; border-radius:9px; justify-content:flex-start }
+.duel .album-grid .owned {
+    background:radial-gradient(ellipse 65% 45% at 50% 32%,#9855b766,transparent),
+        linear-gradient(#482d60,#271c3a 70%); border-color:#9272aa;
+}
+.duel .album-grid .deployed { border-color:var(--gold); background:linear-gradient(#713e48,#381f38 72%) }
+.duel .album-grid .album-count { font-variant-numeric:tabular-nums; color:#a1ffeb; font-size:13px; font-weight:700 }
+.duel .album-grid .album-action {
+    color:#e5d6ff; display:flex; align-items:center; justify-content:center; gap:4px;
+    padding-top:5px; border-top:1px solid #ffffff24; margin-top:auto; width:90%;
+}
+.duel .album-grid .deployed .album-action,.duel .album-action svg { color:var(--gold) }
+
+/* Shared classic and real-time results */
+.duel-report { border:1px solid #6e527e; border-radius:10px; background:#171027; text-align:left; font-variant-numeric:tabular-nums }
+.report-row { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:9px; padding:9px 12px }
+.report-row + .report-row { border-top:1px solid #443251 }
+.report-row > svg { color:var(--mint) }
+.report-row:nth-child(2) > svg { color:var(--gold) }
+.report-row b.mint { font-size:19px }
+.duel .duel-report .tea-receipt {
+    display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; text-align:left;
+    width:100%; padding:10px 12px; border:0; border-top:1px solid #755489; border-radius:0 0 9px 9px;
+    background:linear-gradient(112deg,#422854,#2b1b3e); box-shadow:none; font-size:15px;
+}
+.tea-receipt > svg { color:#e5cbff }
+.duel .duel-report > small { padding:10px }
+.duel .duel-report small { line-height:1.55 }
+@container (max-width:340px) {
+    .duel .hero-album .duel-between small { font-size:12px }
+    .duel .album-tools button { padding-inline:7px; font-size:13px }
+    .duel button.album-feature { gap:7px; padding:8px }
+    .album-feature b { font-size:15px }
+    .duel .album-feature small { font-size:12px }
+    .duel .album-grid .duel-cell { font-size:13px }
+    .duel .album-grid .album-count { font-size:12px }
+    .tea-show { padding:8px; gap:5px }
+    .tea-show .tea-portrait { zoom:.86 }
+    .duel .tea-show button { font-size:13px; padding-inline:7px }
+    .tea-milestones li { grid-template-columns:45px 1fr 16px 54px; gap:4px; padding:8px; font-size:13px }
+    .duel .tea-milestones small { font-size:12px }
+    .duel .report-row,.duel .duel-report .tea-receipt { gap:6px; padding:7px; font-size:14px }
+    .duel .duel-report small { font-size:12px }
+    .duel .report-row b.mint { font-size:16px }
+}
+@media (prefers-contrast:more) {
+    .duel .album-grid .owned,.duel-report,.tea-milestones { border-color:#eee0ff }
+    .duel .duel-report small,.duel .tea-milestones small { color:white }
+}

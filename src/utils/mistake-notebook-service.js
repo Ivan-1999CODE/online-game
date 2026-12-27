@@ -1,3 +1,7 @@
+import { trialAnswers } from './duel-trial.js';
+import { playerWallet, rewardReview } from './duel-rewards.js';
+import { isDuelWeek } from './arena-scoring.js';
+import { arenaNow } from './arena-session-service.js';
 import { doc, runTransaction } from 'firebase/firestore';
 import {
     applyMistakePractice,
@@ -79,7 +83,20 @@ export const saveMistakeNotebookChange = (db, userId, change) => {
         if (!snapshot.exists()) throw new Error('找不到學習資料，請重新登入後再試。');
         const data = snapshot.data();
         const updates = getMistakeNotebookUpdates(data, change);
+        if (updates && change.type === 'practice-answer' && isDuelWeek(arenaNow())) {
+            const answer = change.result.answers[0];
+            const row = updates.mistakeStats[answer.id];
+            if (row?.source !== 'phrases') {
+                updates.duelTrial = trialAnswers(data.duelTrial, arenaNow(), [{ word: row?.word, correct: answer.isCorrect }]);
+            }
+            const corrected = answer.isCorrect && !data.mistakeStats[answer.id].lastPracticeCorrect;
+            if (corrected || change.result.finishedReview) {
+                updates.duelWallet = rewardReview(playerWallet(data), arenaNow(), corrected, change.result.finishedReview);
+            }
+        }
         if (updates) transaction.update(userRef, updates);
+        if (change.includeWallet) return { mistakeStats: updates?.mistakeStats || data.mistakeStats || {},
+            duelWallet: updates?.duelWallet || data.duelWallet };
         return updates?.mistakeStats || data.mistakeStats || {};
     });
 };
