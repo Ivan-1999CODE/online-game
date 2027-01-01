@@ -12,6 +12,17 @@ const worlds = [
     ['藍晶洞窟','#73ecff'], ['星空魔法塔','#e2acff'], ['日蝕天界之門','#ffdb77']
 ];
 const navigation = [[Trophy,'排位榜','standings'],[Flag,'任務','missions'],[BookOpen,'圖鑑','album'],[Menu,'更多','more']];
+export const isArenaTab = page => navigation.some(([, , key]) => key === page);
+
+export function ArenaNav({current, open}) {
+    return <nav className="arena-nav" aria-label="競技場功能">
+        {navigation.map(([Icon,name,page]) =>
+            <button key={page} aria-current={current === page ? 'page' : undefined} onClick={()=>open(page)}>
+                <Icon aria-hidden="true"/>{name}
+            </button>)}
+    </nav>;
+}
+
 const scenes = ranks.flatMap(rank=>rank.starts).map(score=>rankAt(score));
 
 function Landscape({rank, w, open, preview}) {
@@ -68,7 +79,6 @@ export default function ArenaLobby({w, division, season, data, info, open, back,
                 <b>期間限定</b><Medal/>完成 1 場排位賽，獲得限定勳章<ChevronRight/>
             </button>}
         </div>
-        <nav aria-label="競技場功能">{navigation.map(([Icon,name,page])=>
-            <button key={page} onClick={()=>open(page)}><Icon/>{name}</button>)}</nav>
+        <ArenaNav open={open}/>
     </div>;
 }

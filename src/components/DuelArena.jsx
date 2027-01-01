@@ -19,7 +19,7 @@ import { studyProgress, reviewWords } from '../utils/duel-study.js';
 import { RankSummary, RankBook, RankTransition, RankBoard, FounderMedal } from './DuelRanks.jsx';
 import { friendRoomKey, trialPlayer } from '../utils/friend-profiles.js';
 import { masteryView, battleStyle } from '../utils/hero-mastery.js';
-import ArenaLobby from './ArenaLobby.jsx';
+import ArenaLobby, { ArenaNav, isArenaTab } from './ArenaLobby.jsx';
 import HeroMastery from './HeroMastery.jsx';
 
 const Combat = import.meta.env.DEV && __DUEL_TRIAL__ ? React.lazy(() => import('./DuelCombat.jsx')) : null;
@@ -238,7 +238,8 @@ export default function DuelArena({ uid, data, info, onSaved, back, practice, le
     const collection = ['shop', 'tasks', 'album', 'draw'].includes(page);
     const parent = page === 'retry' ? 'recap' : page === 'mastery' ? masteryFrom :
         ({board:'standings',season:'missions',tasks:'missions',shop:'more',draw:'more',rules:'more'})[page] || 'lobby';
-    return <section className="duel" ref={scroller} aria-label="英雄競技場">
+    const showTabs = isArenaTab(page);
+    return <section className={showTabs ? 'duel arena-tab' : 'duel'} ref={scroller} aria-label="英雄競技場">
         {page === 'combat' && Combat && <React.Suspense fallback={<p>準備戰場中…</p>}>
             <Combat hero={w.hero} wallet={w} info={info} scene={rotation.id} onSaved={onSaved} back={() => open('lobby')}
                 owned={w.owned} records={data.heroMastery} {...{submit,busy,combatKey}}/>
@@ -318,5 +319,6 @@ export default function DuelArena({ uid, data, info, onSaved, back, practice, le
         {page === 'retry' && <Corrections key={cycle} {...{ recap, submit, busy }} back={() => open('recap')} again={retry}/>}
         {collection && <Collection key={page} mastery={data.heroMastery} study={data.duelStudy} rotation={rotation}
             {...{ w, page, open, submit, busy, ownedOnly, setOwnedOnly }}/>}
+        {showTabs && <ArenaNav current={page} open={open}/>}
     </section>;
 }
