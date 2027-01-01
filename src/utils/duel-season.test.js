@@ -62,9 +62,9 @@ test('semester change resets goals and rank only, ignores late submissions and o
     const at = spring-1;
     let w = advanceSeason(old,answers(120),false,at,at);
     for(let i=0;i<18;i++) w=advanceSeason(w,answers(5),true,at,at);
-    assert.deepEqual(w.missions,{key:'2026-09',correct:100,games:15});
+    assert.deepEqual(w.missions,{key:'2027-01',correct:100,games:15});
     for(const id of [32,34]) w=claim(w,id,at).duelWallet;
-    const data = {duelWallet:w,duelSeasons:{'2026-09':{score:8000}},heroMastery:{32:{count:200,frame:'orbit'}}};
+    const data = {duelWallet:w,duelSeasons:{'2027-01':{score:8000}},heroMastery:{32:{count:200,frame:'orbit'}}};
     const after=playerWallet(data);
     assert.deepEqual(after.owned,[0,1,32,34]);
     assert.deepEqual(after.cosmetics,['mint']);

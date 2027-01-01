@@ -139,7 +139,10 @@ test('old ranks never seed semester standings, carry only earned rights and de-d
     assert.doesNotMatch(JSON.stringify(data.adventureBook),/diamond|rank/);
     data.triviaRewardClaims={[monday+':basic']:{}};
     assert.equal(weeklyTickets(data,at).length,1);
-    assert.equal(semester(firstRankedDay-1,false).key,null);
+    const january = Date.parse('2027-01-01T00:00:00+08:00');
+    assert.equal(semester(january-1,false).key,null);
+    assert.deepEqual(semester(january,false),{key:'2027-01',title:'練兵季',days:31,end:firstRankedDay,lineupKey:'2026-09'});
+    assert.equal(semester(firstRankedDay-1,false).key,'2027-01');
     assert.equal(semester(firstRankedDay,false).key,'2027-02');
     assert.equal(seasonStats(data,semester(firstRankedDay,false)).score,0);
 });

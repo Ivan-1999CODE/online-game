@@ -14,9 +14,9 @@ import { Finale, Match, Pairing, Recap, Corrections } from './DuelMatch.jsx';
 import { pickDuelScene } from '../utils/duel-scenes.js';
 import { equippedScene, heroPalette } from '../utils/duel-shop.js';
 import { StudyLink } from './DuelShop.jsx';
-import { rankAt, semester, seasonStats, rankChallenge } from '../utils/duel-ranks.js';
+import { rankAt, semester, seasonStats, rankChallenge, trainingKey, hasFounderMedal } from '../utils/duel-ranks.js';
 import { studyProgress, reviewWords } from '../utils/duel-study.js';
-import { RankSummary, RankBook, RankTransition, RankBoard } from './DuelRanks.jsx';
+import { RankSummary, RankBook, RankTransition, RankBoard, FounderMedal } from './DuelRanks.jsx';
 import { friendRoomKey, trialPlayer } from '../utils/friend-profiles.js';
 import { masteryView, battleStyle } from '../utils/hero-mastery.js';
 import HeroMastery from './HeroMastery.jsx';
@@ -281,6 +281,7 @@ export default function DuelArena({ uid, data, info, onSaved, back, practice, le
                     </div>
                     <small>每場 10 題 · 每題 10 秒 · 對手為 AI<br/>答對 5 題可打卡，答對 1～4 題可全訂正補打卡。</small>
                 </>}
+            {season.key === trainingKey && <FounderMedal training earned={hasFounderMedal(data.duelSeasons)}/>}
             {season.key && <button className="duel-between" onClick={() => open('board')}>
                 <span className="gold">學期排位榜</span><span>升階進度與對戰統計 ›</span>
             </button>}

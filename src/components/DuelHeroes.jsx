@@ -3,7 +3,7 @@ import { BookOpen, Store, Ticket, Coins, ChevronLeft, ChevronRight, MapPin, Chec
 import { masteryView } from '../utils/hero-mastery.js';
 import { playVictory, stopVictory } from '../utils/audio.js';
 import { achievements, drawPools, heroes, prices, shop, drawTable, firstRank, firstSecret, legend, rarities, shardCost, pityLimit } from '../utils/duel-rewards.js';
-import { ranks, semester } from '../utils/duel-ranks.js';
+import { ranks, semester, trainingKey } from '../utils/duel-ranks.js';
 import { RankArt } from './DuelRanks.jsx';
 import { ARENA_DAY_MS, arenaDateKey, arenaWeekRange } from '../utils/arena-scoring.js';
 import { arenaNow } from '../utils/arena-session-service.js';
@@ -59,7 +59,7 @@ export function DuelBanner({ onOpen, data }) {
             <Hero id={data?.duelWallet?.hero ?? 0} size={stars>=8?44:54}/>
             {stars>=4 && <i className="star-medal" aria-label="晨星徽章">★</i>}
         </span>
-        <span>英雄競技場<small>排位賽 · 休閒賽</small></span>
+        <span>英雄競技場<small>{semester(arenaNow()).key === trainingKey ? '練兵季排位' : '排位賽'} · 休閒賽</small></span>
         <b>進入 ›</b>
     </button>;
 }
@@ -241,7 +241,7 @@ function Album({w, mastery, open, request, name, ownedOnly, setOwnedOnly}) {
             if (ownedOnly && !owned) return null;
             const active = w.hero === id;
             const seen = w.seen.includes(id);
-            const activeMission = mission && mission.key===season.key;
+            const activeMission = mission && mission.key===(season.lineupKey ?? season.key);
             const Tag = owned || activeMission ? 'button' : 'div';
             return <React.Fragment key={id}>
                 {!ownedOnly && id === firstSecret && <div className="secret-title">隱藏角色 · 只能靠學習解鎖
@@ -249,7 +249,7 @@ function Album({w, mastery, open, request, name, ownedOnly, setOwnedOnly}) {
                 {!ownedOnly && id === firstRank && <div className="secret-title">排位夥伴 · 每個大段位 1 隻
                     <small>首場排位解鎖木牌夥伴，升階後永久保留。</small></div>}
                 {!ownedOnly && id===starHero && <div className="secret-title">全勤限定 · 累積 12 顆星星</div>}
-                {!ownedOnly && mission?.week===1 && <div className="secret-title">{semester(mission.start).title} · 賽季角色
+                {!ownedOnly && mission?.week===1 && <div className="secret-title">{activeMission ? season.title : semester(mission.start,true).title} · 賽季角色
                     <small>{activeMission?'點選未取得的角色查看賽季任務。':'已取得的角色永久保留。'}</small></div>}
                 <Tag className={'duel-cell'+(owned?' owned':'')+(active?' deployed':'')}
                     onClick={owned ? active ? details : ()=>request('equip',id) : activeMission ? ()=>open('season') : undefined}>

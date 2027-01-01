@@ -10,7 +10,7 @@ import { buildSharedArenaBots, getSharedArenaBotEntry } from './arena-simulation
 import { soloPractice, personalPool, buildDuelQuestions, rivalProbability, prepareRival, planOpponent } from './duel-questions.js';
 import { findOpponent, wallet, playerWallet, reward, rewardDuel, rewardReview, drawPools, drawTable, purchase, legend } from './duel-rewards.js';
 import { scoreMatch, reserveMatch, completeMatch } from './duel-service.js';
-import { ranks, rankAt, semester, seasonStats, settleRank, rankDifficulty, standings, careerStats } from './duel-ranks.js';
+import { ranks, rankAt, semester, seasonStats, settleRank, rankDifficulty, standings, careerStats, hasFounderMedal, firstRankedDay } from './duel-ranks.js';
 import { firstRank, rankRewards } from './duel-rewards.js';
 import { createSeededRandom } from './phrase-library.js';
 import { hasAmbiguousTranslation } from '../constants/quizOptionRules.js';
@@ -689,16 +689,35 @@ test('streaks, perfect answers, small promotions and repeat crossings respect se
 
 test('Taipei semester boundaries reset ranked statistics without erasing historic records', () => {
     const at = day => semester(Date.parse(day+'T00:00:00+08:00'));
-    assert.equal(at('2027-01-31').key,'2026-09');
+    assert.equal(at('2027-01-31').key,'2027-01');
     assert.equal(at('2027-01-31').days,1);
     assert.equal(at('2027-02-01').key,'2027-02');
     assert.equal(at('2027-06-30').days,1);
     assert.equal(at('2027-07-01').key,null);
     assert.equal(at('2027-08-31').days,1);
     assert.equal(at('2027-09-01').key,'2027-09');
-    const data = {duelSeasons:{'2026-09':{...blank,peak:12345,score:12300}}};
+    const data = {duelSeasons:{'2027-01':{...blank,peak:12345,score:12300}}};
     assert.equal(seasonStats(data,at('2027-02-01')).score,0);
     assert.equal(seasonStats(data,at('2027-01-31')).peak,12345);
+});
+
+test('創始挑戰者只認練兵季排位完賽，含全錯落敗，換季永久保留', () => {
+    const at = firstRankedDay - 1000;
+    const seasonKey = semester(at).key;
+    const game = {...timedGame('nnnnnnnnnn'),at,seasonKey,reserved:true};
+    game.rows[0].rival = game.rows[0].target.id;
+    const {updates,record} = reserveMatch({},{seasonKey,eventId:game.id,score:0},at);
+    assert.equal(hasFounderMedal(updates.duelSeasons),false);
+    const idle = completeMatch({...game,rows:timedGame('yyyyy---yy').rows},updates,record,at);
+    assert.equal(hasFounderMedal(idle.updates.duelSeasons),false);
+    assert.equal(hasFounderMedal(scoreMatch({...game,seasonKey:null},{},at).updates.duelSeasons),false);
+    assert.equal(completeMatch(game,updates,record,firstRankedDay),null);
+    const played = completeMatch(game,updates,record,at).updates;
+    assert.equal(played.duelSeasons[seasonKey].losses,1);
+    assert.equal(hasFounderMedal(played.duelSeasons),true);
+    const spring = {...timedGame('yyyyyyyyyy','spring'),at:firstRankedDay,seasonKey:'2027-02'};
+    assert.equal(hasFounderMedal(scoreMatch(spring,{},spring.at).updates.duelSeasons),false);
+    assert.equal(hasFounderMedal(scoreMatch(spring,played,spring.at).updates.duelSeasons),true);
 });
 
 test('neither mode awards weekly points and only ranked matches advance season and award once', () => {

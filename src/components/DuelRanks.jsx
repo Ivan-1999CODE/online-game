@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronRight, Trophy } from 'lucide-react';
-import { ranks, rankAt, peakRank, standings, careerStats, shieldCount, settleRank, seasonStats } from '../utils/duel-ranks.js';
+import { ChevronRight, Trophy, Medal } from 'lucide-react';
+import { ranks, rankAt, peakRank, standings, careerStats, shieldCount, settleRank, seasonStats, hasFounderMedal } from '../utils/duel-ranks.js';
 import { db } from '../config/firebase';
 import { loadStandings } from '../utils/duel-service.js';
 
@@ -36,6 +36,16 @@ function nextStep(stats, rank) {
     const next = rankAt(rank.next);
     return '再 ' + fmt(rank.next-stats.score) + ' 分' + (next.index===rank.index ? '升到 ' : '達到 ') + next.label
         + (next.index===rank.index ? '' : ' 積分門檻');
+}
+
+export function FounderMedal({ earned, training = false }) {
+    if (!training && !earned) return null;
+    return <div className="founder-medal">
+        <Medal aria-hidden="true" size={28} strokeWidth={2.25}/>
+        <div><b className="gold">創始挑戰者</b> · {earned ? '已獲得永久勳章' : '練兵季限定勳章'}
+            {training && <small>{!earned && '排位完賽 1 場就送，勝負不限。'}2 月 1 日正式開季，積分歸零。</small>}
+        </div>
+    </div>;
 }
 
 export function RankSummary({ season, stats, goal, open }) {
@@ -341,6 +351,7 @@ export function RankBook({ season, stats, seasons = {}, open, goal }) {
         {preview && <Preview rank={preview} close={() => setPreview(null)}/>}
         <button onClick={() => open('album')}>前往角色圖鑑</button>
         <h2>賽季榮譽殿堂</h2>
+        <FounderMedal earned={hasFounderMedal(seasons)}/>
         <small>每年 2 月、9 月從木牌 III 重新開始，保留角色和最高紀錄。7、8 月休賽。</small>
         <p className="gold"><Trophy size={17}/> 歷史最高 · {peakRank(best).label}　{fmt(best.peak)} 分</p>
         {!records.length && <small>賽季結束後，這裡會留下你的戰績。</small>}

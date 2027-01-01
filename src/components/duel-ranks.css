@@ -340,3 +340,9 @@
 @media (prefers-reduced-motion: reduce) {
     .duel .rank-up *, .duel .rank-up *::after, .duel .rank-track span { animation:none!important }
 }
+.duel .founder-medal {
+    display:flex; align-items:center; gap:9px; padding:7px 10px; text-align:left;
+    border:1px solid var(--gold); border-radius:10px; font-size:13px; line-height:1.5;
+}
+.founder-medal svg { color:var(--gold); flex:none }
+.founder-medal small { display:block }

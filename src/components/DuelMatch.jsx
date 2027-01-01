@@ -9,7 +9,8 @@ import { scoredRow, totals, DUEL_MS } from '../utils/duel-scoring.js';
 import { Hero, Sparkles } from './DuelHeroes.jsx';
 import HeroPortrait from './HeroPortrait.jsx';
 import DuelReport from './DuelReport.jsx';
-import { RankResult, RankChallenge, rankRevealDelay } from './DuelRanks.jsx';
+import { RankResult, RankChallenge, rankRevealDelay, FounderMedal } from './DuelRanks.jsx';
+import { trainingKey } from '../utils/duel-ranks.js';
 import { pairingTime } from '../utils/duel-scenes.js';
 
 const selected = (row, id) => row.options.find(o => o.id === id);
@@ -338,6 +339,7 @@ export function Recap({ recap, retry, start, open, records, goal, score }) {
         {recap.idleReason && <small className="rose">{recap.idleReason}，不計打卡與完賽。{recap.ranking && !recap.ranking.pending && '排位比照中離扣分，護盾無效。'}</small>}
         <DuelReport recap={recap} current={records?.[recap.mastery?.hero]?.count} details={()=>open('mastery',recap.mastery.hero)}/>
         <RankResult ranking={recap.ranking}/>
+        {recap.seasonKey === trainingKey && recap.ranking && !recap.idleReason && <FounderMedal earned/>}
         {goal?.pending && <RankChallenge {...{goal,score,open}} play={()=>start()}/>}
         {recap.promotion && <small className="mint">跨日或單字目標達成，已完成晉級！</small>}
         {recap.seasonKey && !recap.ranking && <small>賽季已切換，本場不計排位分。</small>}

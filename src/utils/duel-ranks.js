@@ -54,14 +54,18 @@ export function checkLegacyRank(stats, progress) {
         rewardedThrough:formerStarts.findLastIndex(s=>stats.peak>=s)};
 }
 
-// Local accounts can exercise ranks before opening day. Use ?preseason to
-// rehearse the same gated lobby as a pilot. This never enables duels in a build.
+// January has its own leaderboard and reuses the existing fall mission roster.
+export const trainingKey = '2027-01';
+const trainingStart = Date.parse('2027-01-01T00:00:00+08:00');
 export const firstRankedDay = Date.parse('2027-02-01T00:00:00+08:00');
 const simulateRanks = typeof __DUEL_TRIAL__ === 'undefined' ? typeof window === 'undefined'
     : __DUEL_TRIAL__ && !new URLSearchParams(location.search).has('preseason');
 export function semester(at, simulation = simulateRanks) {
-    if (!simulation && at < firstRankedDay) return {key:null, title:'季前賽',
+    if (at >= trainingStart && at < firstRankedDay) return {
+        key:trainingKey, title:'練兵季', lineupKey:'2026-09',
         days:Math.ceil((firstRankedDay-at)/ARENA_DAY_MS), end:firstRankedDay};
+    if (!simulation && at < trainingStart) return {key:null, title:'季前賽',
+        days:Math.ceil((trainingStart-at)/ARENA_DAY_MS), end:trainingStart};
     const [year, month] = arenaDateKey(at).split('-').map(Number);
     const summer = month === 7 || month === 8;
     const spring = month >= 2 && month <= 6;
@@ -70,6 +74,12 @@ export function semester(at, simulation = simulateRanks) {
     const key = summer ? null : startYear + (spring ? '-02' : '-09');
     return { key, title: summer ? '季前賽' : startYear + (spring ? ' 春季' : ' 秋季'),
         days: Math.ceil((end - at) / ARENA_DAY_MS), end };
+}
+
+// Reservations count as losses until settled. Idle games add no completed result.
+export function hasFounderMedal(seasons) {
+    const stats = seasons?.[trainingKey];
+    return !!stats && stats.wins + stats.draws + stats.losses > (stats.forfeits || 0);
 }
 
 export function seasonStats(data, season) {

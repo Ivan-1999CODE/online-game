@@ -39,7 +39,7 @@ export function rosterSize(at,owned=[],preview=false) {
 export function seasonStatus(w,at) {
     const season = semester(at);
     const progress = w.missions?.key===season.key ? w.missions : {};
-    const goals = seasonHeroes.filter(h=>h.key===season.key).map(h=>{
+    const goals = seasonHeroes.filter(h=>h.key===(season.lineupKey ?? season.key)).map(h=>{
         const owned = w.owned.includes(h.id);
         const open = at>=h.opens;
         const value = h.field==='coins' ? w.coins : progress[h.field] || 0;

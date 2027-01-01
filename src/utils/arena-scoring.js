@@ -7,9 +7,10 @@ export const ARENA_SCORING_VERSION = 2;
 export const ARENA_DAY_MS = 86400000;
 export const ARENA_WEEK_MS = 7 * ARENA_DAY_MS;
 export const isArenaV2Week = weekStart => Number(weekStart) >= ARENA_V2_START;
-// Only the isolated trial and unit tests opt in by default. A live migration must start on a Taipei Monday.
+// Enable the whole Taipei week containing Jan 1 so solo practice and duels agree.
 const preview = typeof __DUEL_TRIAL__ === 'undefined' ? typeof window === 'undefined' : __DUEL_TRIAL__;
-const configuredStart = Date.parse(preview ? '2026-12-14T00:00:00+08:00' : import.meta.env.VITE_DUEL_START);
+const configuredStart = Date.parse(preview ? '2026-12-14T00:00:00+08:00'
+    : import.meta.env.VITE_DUEL_START || '2026-12-28T00:00:00+08:00');
 export const DUEL_START = configuredStart >= ARENA_WEEKLY_25_START
     && (configuredStart - ARENA_WEEKLY_25_START) % ARENA_WEEK_MS === 0 ? configuredStart : Infinity;
 export const isDuelWeek = ms => Number(ms) >= DUEL_START;
