@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {semester, seasonStats, settleRank, ranks, rankAt, rankChallenge, peakRank, standings, checkLegacyRank} from './duel-ranks.js';
+import {semester, seasonStats, settleRank, ranks, rankAt, rankChallenge, peakRank, standings, checkLegacyRank, reviewRank} from './duel-ranks.js';
 import {applyStudyPromotion} from './arena-session-service.js';
 import {recoverStudy,reviewWords,studyUpdate,studyProgress,studyWords} from './duel-study.js';
 import {buildDuelQuestions,personalPool,practicePool,rankPractice} from './duel-questions.js';
@@ -12,6 +12,27 @@ const at = Date.parse('2026-12-28T12:00:00+08:00');
 const season = semester(at);
 const seasonKey = season.key;
 const start = (score,pending=false)=>({...seasonStats({},season),score,peak:score,pending});
+
+test('review points preserve the match record, streak and remaining shields',()=>{
+    const prior={...start(2100),streak:4,shields:2,wins:12,correct:88};
+    const recap={seasonKey,ranking:{}};
+    const result=reviewRank(recap,seasonKey,prior);
+    assert.deepEqual(result.stats,{...prior,score:2103,peak:2103});
+    for(const change of [{ranking:null},{idleReason:'idle'},{seasonKey:'expired'},{reviewRank:result.change}])
+        assert.equal(reviewRank({...recap,...change},seasonKey,prior),null);
+});
+
+test('review points respect study gates and grant protection only for a new tier',()=>{
+    const recap={seasonKey,ranking:{}};
+    const held=reviewRank(recap,seasonKey,start(299));
+    assert.deepEqual(held.change,{score:300,pending:true,delta:1});
+    assert.equal(held.newTier,false);
+    assert.equal(reviewRank(recap,seasonKey,held.stats),null);
+    const promoted=reviewRank(recap,seasonKey,start(1999),{words:100,review:40});
+    assert.equal(promoted.stats.score,2002);
+    assert.equal(promoted.newTier,true);
+    assert.equal(promoted.stats.shields,3);
+});
 const win = {arenaScore:300,correctCount:10};
 const names = Array.from({length:450},(_,i)=>'word'+i);
 const items = names.map((word,i)=>({id:'id'+i,word,category:'1. 單字',chinese:'詞'+i}));

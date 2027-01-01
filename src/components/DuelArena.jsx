@@ -14,7 +14,7 @@ import { Finale, Match, Pairing, Recap, Corrections } from './DuelMatch.jsx';
 import { pickDuelScene } from '../utils/duel-scenes.js';
 import { equippedScene, heroPalette } from '../utils/duel-shop.js';
 import { StudyLink } from './DuelShop.jsx';
-import { rankAt, rankDifficulty, semester, seasonStats, rankChallenge, trainingKey, hasFounderMedal } from '../utils/duel-ranks.js';
+import { rankAt, rankDifficulty, semester, seasonStats, rankChallenge, trainingKey, hasFounderMedal, reviewRank } from '../utils/duel-ranks.js';
 import { studyProgress, reviewWords } from '../utils/duel-study.js';
 import { RankSummary, RankBook, RankTransition, RankBoard, FounderMedal } from './DuelRanks.jsx';
 import { friendRoomKey, trialPlayer } from '../utils/friend-profiles.js';
@@ -239,6 +239,8 @@ export default function DuelArena({ uid, data, info, onSaved, back, practice, le
     const parent = page === 'retry' ? 'recap' : page === 'mastery' ? masteryFrom :
         ({board:'standings',season:'missions',tasks:'missions',shop:'more',draw:'more',rules:'more'})[page] || 'lobby';
     const showTabs = isArenaTab(page);
+    const reviewPoints = (page === 'recap' || page === 'retry') &&
+        reviewRank(recap,season.key,record,studyProgress(data.duelStudy))?.change.delta;
     return <section className={showTabs ? 'duel arena-tab' : 'duel'} ref={scroller} aria-label="英雄競技場">
         {page === 'combat' && Combat && <React.Suspense fallback={<p>準備戰場中…</p>}>
             <Combat hero={w.hero} wallet={w} info={info} scene={rotation.id} onSaved={onSaved} back={() => open('lobby')}
@@ -315,8 +317,8 @@ export default function DuelArena({ uid, data, info, onSaved, back, practice, le
             open(recap.promotion || recap.ranking?.promoted || recap.ranking?.demoted || recap.ranking?.blocked ? 'transition' : 'recap')}/>}
         {page === 'transition' && <RankTransition ranking={recap.ranking || recap.promotion} done={() => open('recap')}/>}
         {page === 'exit' && <RankTransition ranking={exitRanking} done={() => open('lobby')}/>}
-        {page === 'recap' && <Recap {...{ recap, retry, open, goal }} score={record.score} records={data.heroMastery} start={opponent => start(opponent, !!recap.ranking)}/>}
-        {page === 'retry' && <Corrections key={cycle} {...{ recap, submit, busy }} back={() => open('recap')} again={retry}/>}
+        {page === 'recap' && <Recap {...{ recap, retry, open, goal, reviewPoints }} score={record.score} records={data.heroMastery} start={opponent => start(opponent, !!recap.ranking)}/>}
+        {page === 'retry' && <Corrections key={cycle} {...{ recap, submit, busy, reviewPoints }} back={() => open('recap')} again={retry}/>}
         {collection && <Collection key={page} mastery={data.heroMastery} study={data.duelStudy} rotation={rotation}
             {...{ w, page, open, submit, busy, ownedOnly, setOwnedOnly }}/>}
         {showTabs && <ArenaNav current={page} open={open}/>}

@@ -96,7 +96,7 @@ export function rankRevealDelay(ranking) {
     return count ? count * revealStep + 180 : 0;
 }
 
-export function RankResult({ ranking, animate = false }) {
+export function RankResult({ ranking, animate = false, reviewed = false }) {
     if (!ranking) return null;
     const rank = rankAt(ranking.score,ranking.pending);
     const gains = ranking.gains ?? []; // Older receipts have only the final delta.
@@ -112,7 +112,7 @@ export function RankResult({ ranking, animate = false }) {
         </div>}
         <div className="rank-balance">
             {gains.length > 0 ? <>
-                <div className="duel-between rank-total"><span>排位總計</span><strong>{signed(ranking.delta)} 分</strong></div>
+                <div className="duel-between rank-total"><span>{reviewed ? '對戰得分（訂正前）' : '排位總計'}</span><strong>{signed(ranking.delta)} 分</strong></div>
                 <div className="rank-standing">{rank.label} · {fmt(ranking.score)} 分</div>
             </> : <div className="duel-between">
                 <span>排位 <b className={ranking.delta < 0 ? 'rose' : 'mint'}>{signed(ranking.delta)}</b></span>
@@ -325,6 +325,7 @@ export function RankBook({ season, stats, seasons = {}, open, goal }) {
             <p>相同拼法只算一個單字，在台灣不同日期都答對就算跨日一次。學習紀錄跨季保留。</p>
             <p>積分先達標時，超過的分數不保留。晉級前暫停加扣分，完成單人挑戰或對戰補齊資格就會晉級。</p>
             <p>勝或平手，答對每題 +1（最多 +10），全對再 +5。<br/>連勝第 3 場起，每勝再 +3。</p>
+            <p>當季排位賽的錯題全部訂正，再加 3 分。每場限一次，最多加到晉級門檻。掛機場不計分。</p>
             <p>輸了或中離，銀牌以下 0 分。<br/>金牌起扣分，低於門檻就降階。</p>
         </details>
         <details className="duel-list draw-goals">

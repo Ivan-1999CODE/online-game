@@ -105,6 +105,25 @@ export function qualifyRank(previous, progress) {
     }};
 }
 
+function rankChange(previous, raw, progress) {
+    const goal = rankChallenge(previous, progress);
+    const pending = !!previous.pending || !!(goal && previous.score + raw >= goal.target.starts[0]
+        && previous.peak < goal.target.starts[0] && (goal.missing || goal.due));
+    const score = pending ? goal.target.starts[0] : previous.score + raw;
+    const to = rankAt(score,pending);
+    const newTier = to.index > Math.max(peakRank(previous).index,previous.rewardedThrough ?? 0);
+    return {score,pending,to,newTier,delta:score-previous.score};
+}
+
+export function reviewRank(recap, seasonKey, previous, progress) {
+    if (!seasonKey || recap.seasonKey !== seasonKey || !recap.ranking || recap.idleReason ||
+        recap.reviewRank || !previous || previous.pending) return null;
+    const {score,pending,to,newTier,delta} = rankChange(previous,3,progress);
+    const stats = {...previous,score,pending,peak:Math.max(previous.peak,score)};
+    if (newTier && to.loss < 0) stats.shields = shieldCount;
+    return {stats,newTier,tier:to.index,change:{score,pending,delta}};
+}
+
 export function settleRank(previous, { arenaScore, correctCount, totalQuestions=10, forfeit = false, idleReason }, progress) {
     const from = rankAt(previous.score, previous.pending);
     // Idle matches take the exit penalty without adding a game or any answers.
@@ -123,14 +142,8 @@ export function settleRank(previous, { arenaScore, correctCount, totalQuestions=
     const shieldBefore = previous.shields ?? 0;
     const blocked = !previous.pending && loss && !forfeit && !idle && shieldBefore > 0 && from.loss < 0;
     const raw = loss ? (blocked || previous.pending ? 0 : from.loss) : gains.reduce((sum, gain) => sum + gain.points, 0);
-    const goal = rankChallenge(previous, progress);
-    const pending = !!previous.pending || !!(goal && previous.score + raw >= goal.target.starts[0]
-        && previous.peak < goal.target.starts[0] && (goal.missing || goal.due));
-    const score = pending ? goal.target.starts[0] : previous.score + raw;
-    const delta = score - previous.score;
+    const {score,pending,to,newTier,delta} = rankChange(previous,raw,progress);
     if (delta < raw) gains.splice(0,gains.length,{kind:'limit',points:delta});
-    const to = rankAt(score,pending);
-    const newTier = to.index > Math.max(peakRank(previous).index,previous.rewardedThrough ?? 0);
     const shields = previous.pending ? shieldBefore : newTier && to.loss < 0 ? shieldCount : Math.max(0,shieldBefore - 1);
     const priorQuestions = previous.questions ?? (previous.wins + previous.draws + previous.losses - (previous.forfeits || 0))*10;
     const stats = { ...previous, ...(!idle && !forfeit && {questions:priorQuestions+totalQuestions}), ...(pending && {pending:true}), score, peak: Math.max(score,previous.peak), streak, shields,

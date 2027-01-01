@@ -12,7 +12,7 @@ import { Hero, Sparkles } from './DuelHeroes.jsx';
 import HeroPortrait from './HeroPortrait.jsx';
 import DuelReport from './DuelReport.jsx';
 import { RankResult, RankChallenge, rankRevealDelay, FounderMedal } from './DuelRanks.jsx';
-import { trainingKey } from '../utils/duel-ranks.js';
+import { trainingKey, rankAt } from '../utils/duel-ranks.js';
 import { pairingTime } from '../utils/duel-scenes.js';
 
 const selected = (row, id) => row.options.find(o => o.id === id);
@@ -239,7 +239,14 @@ function ReviewScore({ mine, right, time, points }) {
     </div>;
 }
 
-export function Recap({ recap, retry, start, open, records, goal, score }) {
+function ReviewReward({reward}) {
+    if (!reward) return null;
+    return <div role="status" className="mint">全部訂正 · 排位 +{reward.delta} 分
+        <small>訂正後 {rankAt(reward.score,reward.pending).label} · {reward.score} 分{reward.pending && '（已達晉級門檻）'}</small>
+    </div>;
+}
+
+export function Recap({ recap, retry, start, open, records, goal, score, reviewPoints }) {
     const remaining = pending(recap);
     return <div className="duel-stack duel-recap">
         {recap.live && <small>剩餘血量 · 格擋 {recap.blocks} 次</small>}
@@ -256,13 +263,16 @@ export function Recap({ recap, retry, start, open, records, goal, score }) {
         {!!recap.studyReward?.awards?.length && <small className="text-amber-200" role="status">打卡獎勵 · {recap.studyReward.awards.join('、')}</small>}
         {recap.idleReason && <small className="rose">{recap.idleReason}，不計打卡與完賽。{recap.ranking && !recap.ranking.pending && '排位比照中離扣分，護盾無效。'}</small>}
         <DuelReport recap={recap} current={records?.[recap.mastery?.hero]?.count} details={()=>open('mastery',recap.mastery.hero)}/>
-        <RankResult ranking={recap.ranking}/>
+        <RankResult ranking={recap.ranking} reviewed={!!recap.reviewRank}/>
         {recap.seasonKey === trainingKey && recap.ranking && !recap.idleReason && <FounderMedal earned/>}
         {goal?.pending && <RankChallenge {...{goal,score,open}} play={()=>start()}/>}
         {recap.promotion && <small className="mint">跨日或單字目標達成，已完成晉級！</small>}
         {recap.seasonKey && !recap.ranking && <small>賽季已切換，本場不計排位分。</small>}
         {!recap.live && !recap.bonusOnly && recap.rivalScore != null && <small>舊制紀錄 · 此場答錯或逾時有扣分</small>}
-        {remaining.length > 0 && <button className="primary" onClick={retry}>重練 {remaining.length} 題</button>}
+        <ReviewReward reward={recap.reviewRank}/>
+        {remaining.length > 0 && <button className="primary" onClick={retry}>重練 {remaining.length} 題
+            {reviewPoints > 0 && <small>全部訂正 · 排位 +{reviewPoints} 分</small>}
+        </button>}
         <div className="duel-review-list">
             <div className="duel-columns"><span>單字</span><span className="duel-me">你</span><span className="duel-them">{recap.live?'耗時':'對手'}</span></div>
             {recap.rows.map((r,i) => <div key={i} className={'duel-review' + (correct(r) ? '' : ' missed')}>
@@ -278,13 +288,14 @@ export function Recap({ recap, retry, start, open, records, goal, score }) {
                     <ReviewScore right={r.rival === r.target.id} time={r.delay} points={r.rivalPoints}/>}
             </div>)}
         </div>
-        {!!recap.unlocked.length && <button onClick={() => open('album')}>新角色　{recap.unlocked.map(id => heroes[id]).join('、')} · 換裝 ›</button>}
-        <div className="duel-two"><button onClick={() => start(recap.opponent)}>再戰一場<small>{recap.ranking ? '排位賽' : '休閒賽'}</small></button><button onClick={() => start()}>換個對手<small>{recap.ranking ? '排位賽' : '休閒賽'}</small></button></div>
-        <button onClick={() => open('lobby')}>回競技場</button>
+        <div className="duel-two">
+            <button className="primary" onClick={() => start(recap.opponent)}>再戰一場</button>
+            <button onClick={() => open('lobby')}>回競技場</button>
+        </div>
     </div>;
 }
 
-export function Corrections({ recap, submit, busy, back, again }) {
+export function Corrections({ recap, submit, busy, back, again, reviewPoints }) {
     const [queue] = useState(() => pending(recap).map(r => ({ ...r, options: shuffleWith(r.options) })));
     const [index, setIndex] = useState(0);
     const [choice, setChoice] = useState(null);
@@ -298,6 +309,8 @@ export function Corrections({ recap, submit, busy, back, again }) {
     };
     return <div className="duel-stack">
         <h2>已訂正 {recap.corrected.length} / {mistakes(recap).length}</h2>
+        {remaining > 0 && reviewPoints > 0 && <div className="gold">全部訂正 · 排位 +{reviewPoints} 分</div>}
+        <ReviewReward reward={recap.reviewRank}/>
         {q ? <>
             <small>錯題重練 · 不限時 · {recap.idleReason ? '本場訂正不發獎勵' : recap.zeroCorrect ? '本場訂正不發金幣' : '不改變勝負'}</small>
             <Options question={q} answer={choice?.answer} disabled={!!choice} reveal={!!choice}

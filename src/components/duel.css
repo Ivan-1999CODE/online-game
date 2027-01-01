@@ -215,6 +215,7 @@
 .duel-columns span:not(:first-child), .duel-stat { text-align:center }
 .duel-review { border-bottom:1px solid #3d2f50; font-size:14px }
 .duel-review.missed { background:#2b1d32; box-shadow:inset 3px 0 #ffbd74 }
+.duel-review.missed .duel-me svg { color:#ff606d }
 .duel-review button { display:flex; gap:5px; align-items:center; font-size:16px; text-align:left; padding:0; line-height:1.2 }
 .duel-review button span { min-width:0 }
 .duel-review button svg { flex-shrink:0; color:#b9accd }

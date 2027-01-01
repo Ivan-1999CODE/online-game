@@ -11,7 +11,7 @@ import { arenaNow, applyStudyPromotion, publishRank } from './arena-session-serv
 import { duelQualifies, recordCorrection, stamp, stampNotice } from './adventure.js';
 import { applyMistakePractice } from './mistake-notebook.js';
 import { coinPlan, drawPools, firstSecret, playerWallet, purchase, stampWallet, rewardReview, rewardDuel, rankRewards } from './duel-rewards.js';
-import { rankAt, semester, seasonStats, settleRank, checkLegacyRank } from './duel-ranks.js';
+import { rankAt, semester, seasonStats, settleRank, checkLegacyRank, reviewRank } from './duel-ranks.js';
 import { personalPool } from './duel-questions.js';
 
 export async function loadStandings(db, key) {
@@ -266,6 +266,24 @@ export async function commitDuel(db, uid, action) {
                     }
                     updates.duelWallet = next;
                     if (finished && !recap.zeroCorrect) recap.reviewCoins = next.coins - before.coins;
+                    const key = semester(now).key;
+                    const bonus = finished && reviewRank(recap,key,data.duelSeasons?.[key],studyProgress(data.duelStudy));
+                    if (bonus) {
+                        // Another tab may be playing. Its settlement restores the
+                        // reserved balance, so carry the correction into that copy too.
+                        if (data.duelStartId) {
+                            const ref = doc(db,'users',uid,'duelEvents',data.duelStartId);
+                            const held = (await tx.get(ref)).data();
+                            if (held?.forfeit && held.seasonKey === key) {
+                                const restored = reviewRank(recap,key,held.prior,studyProgress(data.duelStudy));
+                                if (restored) tx.update(ref,{prior:restored.stats});
+                            }
+                        }
+                        recap.reviewRank = bonus.change;
+                        updates.duelSeasons = {...data.duelSeasons,[key]:bonus.stats};
+                        rankRewards(next,bonus.tier,bonus.newTier,!recap.zeroCorrect);
+                        publishRank(tx,db,uid,data,key,bonus.stats);
+                    }
                     recap.tickets = (recap.tickets || 0) + next.tickets - before.tickets;
                     recap.unlocked = [...recap.unlocked, ...next.owned.filter(id => !before.owned.includes(id))];
                 }
