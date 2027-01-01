@@ -41,7 +41,7 @@ export const getArenaRoundScore = attempt => {
 export const isArenaClear = attempt => (
     attempt.scoringVersion === ARENA_SCORING_VERSION && attempt.completed === true && attempt.cleared !== false
     && attempt.arenaEligible !== false
-    && Number.isInteger(attempt.plannedQuestions) && attempt.plannedQuestions > 0 && attempt.plannedQuestions <= (attempt.friend ? 90 : 20)
+    && Number.isInteger(attempt.plannedQuestions) && attempt.plannedQuestions > 0 && attempt.plannedQuestions <= ((attempt.friend || (attempt.mode==='duel' && attempt.live)) ? 90 : 20)
     && (!attempt.friend || (preview && attempt.mode === 'duel'))
     && attempt.totalQuestions === attempt.plannedQuestions
     && Number.isInteger(attempt.correctCount) && attempt.correctCount >= 0 && attempt.correctCount <= attempt.plannedQuestions
@@ -49,6 +49,8 @@ export const isArenaClear = attempt => (
         && (attempt.friend
             ? attempt.plannedQuestions >= 5 && attempt.correctCount > 0
                 && [attempt.score, attempt.rivalScore].every(hp => Number.isInteger(hp) && hp >= 0 && hp <= 100)
+            : attempt.live ? !attempt.friend && [attempt.score,attempt.rivalScore].every(hp=>Number.isInteger(hp) && hp>=0 && hp<=100)
+                && Number.isInteger(attempt.rivalCorrect) && attempt.rivalCorrect>=0
             : attempt.plannedQuestions === 10 && Number.isInteger(attempt.rivalCorrect)
                 && attempt.rivalCorrect >= 0 && attempt.rivalCorrect <= 10 && validDuelScores(attempt))))
     && (attempt.mode === 'duel' || (Number.isFinite(attempt.score) && attempt.score >= 0 && attempt.score <= attempt.correctCount * 100))

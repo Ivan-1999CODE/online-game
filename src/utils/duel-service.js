@@ -1,3 +1,4 @@
+import { replayLive } from './arena-live.js';
 import { scoredRow, totals } from './duel-scoring.js';
 import { settleMastery, styleHero } from './hero-mastery.js';
 import { trialAnswers } from './duel-trial.js';
@@ -103,22 +104,25 @@ export async function loadPersonalPool(db, uid, data, cache, levels) {
 export function scoreMatch(match, data, now) {
     const { id, rows, opponent, rematch, at } = match;
     if (!id || !Number.isFinite(at) || !Number.isInteger(opponent) || opponent < 0 || opponent >= firstSecret
-        || rows?.length !== 10 || new Set(rows.map(r => normaliseEnglish(r.target.word))).size !== 10
+        || !Array.isArray(rows) || (!match.live && (rows.length !== 10 || new Set(rows.map(r => normaliseEnglish(r.target.word))).size !== 10))
         || rows.some(r => r.options.length !== 4 || !r.options.some(o => o.id === r.target.id)
-            || !r.options.some(o => o.id === r.rival) || (r.answer !== null && !r.options.some(o => o.id === r.answer)))) {
+            || (!match.live && !r.options.some(o => o.id === r.rival)) || (r.answer !== null && !r.options.some(o => o.id === r.answer)))) {
         throw new Error('對戰紀錄不完整，無法結算。');
     }
     if (!isDuelWeek(at) || !Number.isFinite(now) || at > now) return null;
     const correctCount = rows.filter(row => row.answer === row.target.id).length;
-    const rivalCorrect = rows.filter(row => row.rival === row.target.id).length;
+    const combat = match.live ? replayLive(rows, match.bot) : null;
+    const rivalCorrect = combat?.rivalCorrect ?? rows.filter(row => row.rival === row.target.id).length;
     // Old pending submissions have no recorded player times. Preserve their original scoring.
     const timed = match.timed || rows.some(row => row.elapsed !== undefined);
-    const scored = timed ? rows.map(scoredRow) : rows;
+    const scored = combat ? rows : timed ? rows.map(scoredRow) : rows;
     const old = playerWallet(data);
-    const {heroMastery, mastery, idleReason} = settleMastery(data.heroMastery, old.owned, match.hero ?? old.hero, scored, 'classic');
+    const {heroMastery, mastery, idleReason} = settleMastery(data.heroMastery, old.owned, match.hero ?? old.hero,
+        combat ? scored.map(r=>({target:r.target,id:r.answer})) : scored, combat?'combat':'classic');
     const attempt = { id, timestamp: new Date(at).toISOString(), mode: 'duel', scoringVersion: 2,
         ...(idleReason ? {arenaEligible:false, idleReason} : {}),
-        completed: true, plannedQuestions: 10, totalQuestions: 10, ...(timed ? { ...totals(scored), bonusOnly: true } : { score: correctCount }),
+        completed: true, plannedQuestions: rows.length, totalQuestions: rows.length,
+        ...(combat ? {live:true,...combat} : timed ? { ...totals(scored), bonusOnly: true } : { score: correctCount }),
         correctCount, rivalCorrect, opponent, rematch };
     // An active 0/10 is still a draw or loss for ranks and career history.
     // 300 / 200 / 100 remain the compatible outcome codes for rewards and rank.
@@ -168,7 +172,7 @@ export function scoreMatch(match, data, now) {
         recap: { ...match, ...arenaHistory[id], idleReason, mastery, rows: scored, corrected: [],
             ranking: ranking?.change ?? null, promotion,
             coinDetail: idleReason || zeroCorrect ? null : {
-                ...coinPlan(old, 'duel', at, {points:attempt.arenaScore, perfect:correctCount === 10}),
+                ...coinPlan(old, 'duel', at, {points:attempt.arenaScore, perfect:correctCount === rows.length}),
                 rank:duelWallet.coins - old.coins - dailyCoins
             },
             coins: duelWallet.coins - old.coins, tickets: duelWallet.tickets - old.tickets,
@@ -235,7 +239,7 @@ export async function commitDuel(db, uid, action) {
             const original = doc(db, 'users', uid, 'duelEvents', action.matchId);
             const recap = (await tx.get(original)).data()?.recap;
             if (!recap) throw new Error('請先完成並儲存這場對戰。');
-            const row = recap.rows.find(q => q.target.id === action.id);
+            const row = recap.rows.findLast(q => q.target.id === action.id && q.answer !== action.id);
             if (!row || row.answer === action.id || !row.options.some(o => o.id === action.answer)) throw new Error('無效的訂正紀錄。');
             const isCorrect = action.answer === action.id;
             if (recap.corrected.includes(action.id)) return { data, recap };

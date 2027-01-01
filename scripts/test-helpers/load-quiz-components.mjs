@@ -35,6 +35,7 @@ export async function loadQuizComponents() {
                     contents: `export const audioCalls = [];
                         export const speakText = (...args) => audioCalls.push(args);
                         export const playSound = () => {};
+                        export const playCombatSound = () => {};
                         export const prepareVictory = () => {};
                         export const playVictory = () => {};
                         export const stopVictory = () => {};

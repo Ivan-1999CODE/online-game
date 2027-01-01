@@ -1,5 +1,5 @@
 export const profiles = {
-    albumA:'收藏試玩 A', albumB:'收藏試玩 B',
+    vista:'風景試玩', albumA:'收藏試玩 A', albumB:'收藏試玩 B',
     climb:'晉級前夕', gate:'金牌晉級挑戰', promote:'跨日晉級試玩', shine:'金卡選號試玩', daily:'每日冷知識試玩',
     duoA:'玩家 A', duoB:'玩家 B',
     mastery:'全角色精通', banana:'香蕉貓試玩', shield:'刀盾狗試玩',

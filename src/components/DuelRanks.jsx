@@ -316,7 +316,7 @@ export function RankBook({ season, stats, seasons = {}, open, goal }) {
             <span>{stats.wins} 勝　{stats.draws} 平　{stats.losses} 敗</span>
             {stats.shields > 0 && <Shields count={stats.shields}/>}
             {!!stats.forfeits && <small>含中離 {stats.forfeits} 場 · 正確率只算完賽</small>}
-            <small>正確率 {games ? Math.round(stats.correct * 10 / games) + '%' : '—'} · 最高 {stats.best} 連勝 · 目前 {stats.streak} 連勝</small>
+            <small>正確率 {games ? Math.round(stats.correct * 100 / (stats.questions ?? games*10)) + '%' : '—'} · 最高 {stats.best} 連勝 · 目前 {stats.streak} 連勝</small>
         </div>
         <RankChallenge goal={goal} score={stats.score} open={open}/>
         <details className="duel-list draw-goals">
@@ -324,7 +324,7 @@ export function RankBook({ season, stats, seasons = {}, open, goal }) {
             <p>小階看積分，升大段位還要達到單字與跨日目標。贏 <b className="mint">+20</b>，平手 <b className="mint">+10</b>。</p>
             <p>相同拼法只算一個單字，在台灣不同日期都答對就算跨日一次。學習紀錄跨季保留。</p>
             <p>積分先達標時，超過的分數不保留。晉級前暫停加扣分，完成單人挑戰或對戰補齊資格就會晉級。</p>
-            <p>勝或平手，答對每題 +1，全對再 +5。<br/>連勝第 3 場起，每勝再 +3。</p>
+            <p>勝或平手，答對每題 +1（最多 +10），全對再 +5。<br/>連勝第 3 場起，每勝再 +3。</p>
             <p>輸了或中離，銀牌以下 0 分。<br/>金牌起扣分，低於門檻就降階。</p>
         </details>
         <details className="duel-list draw-goals">

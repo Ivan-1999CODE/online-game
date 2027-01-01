@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { BookOpen, Store, Ticket, Coins, ChevronLeft, ChevronRight, MapPin, Check, Gem, Crown, Volume2 } from 'lucide-react';
+import { Ticket, Coins, ChevronLeft, ChevronRight, Check, Gem, Crown, Volume2 } from 'lucide-react';
 import { masteryView } from '../utils/hero-mastery.js';
 import { playVictory, stopVictory } from '../utils/audio.js';
 import { achievements, drawPools, heroes, prices, shop, drawTable, firstRank, firstSecret, legend, rarities, shardCost, pityLimit } from '../utils/duel-rewards.js';
@@ -102,7 +102,7 @@ function CombatPrompt({ onCancel, onUnlock }) {
     </dialog>;
 }
 
-function CombatTitle({ onUnlock }) {
+export function CombatTitle({ onUnlock }) {
     const taps = useRef([]);
     const [prompt, setPrompt] = useState(false);
     const tap = () => {
@@ -117,36 +117,6 @@ function CombatTitle({ onUnlock }) {
     return <>
         <h1><button type="button" className="duel-title" onClick={tap}>英雄競技場</button></h1>
         {prompt && <CombatPrompt onCancel={() => setPrompt(false)} onUnlock={onUnlock}/>}
-    </>;
-}
-
-export function Lobby({ w, open, children, division, scene, view }) {
-    const framed = view.frame!=='off';
-    return <>
-        <div className={'duel-stage rank-border' + (w.owned.includes(firstRank + 5) ? ' rank-frame' : '')}
-            style={{'--accent':division.color}} data-scene={scene.id}>
-            <small>✦　{w.owned.includes(firstRank + 7) ? '單字大師' : 'HERO ARENA'}　✦</small>
-            {import.meta.env.DEV && __DUEL_TRIAL__
-                ? <CombatTitle onUnlock={() => open('combat')}/>
-                : <h1>英雄競技場</h1>}
-            <HeroPortrait style={framed && view} size={146}>
-                <Hero id={w.hero} palette={heroPalette(w,w.hero)} size={framed?97:146} width={framed?97:220}/>
-            </HeroPortrait>
-            <div className="duel-steps"/>
-        </div>
-        <div className="duel-equipped">
-            <button onClick={() => open('album')} aria-label={'更換角色，目前是' + heroes[w.hero]}>{heroes[w.hero]} · 換角 ›</button>
-            <button onClick={()=>open('mastery')}>精通 · {view.count} 場 ›</button>
-            <span><MapPin size={15} aria-hidden="true"/>{scene.name}</span>
-        </div>
-        <div className="duel-stack">
-            {children}
-            <div className="duel-three">
-                <button onClick={() => open('album')}><BookOpen/>角色圖鑑<small>擁有 {w.owned.length} / {rosterSize(arenaNow(),w.owned,true)}</small></button>
-                <button onClick={() => open('shop')}><Store/>金幣商店<small>{w.coins} 金幣</small></button>
-                <button onClick={() => open('draw')}><Ticket/>抽角色<small>{w.tickets} 張券</small></button>
-            </div>
-        </div>
     </>;
 }
 

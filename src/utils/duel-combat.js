@@ -28,7 +28,7 @@ export function createDeck(pool, random = Math.random) {
 }
 
 export function planBot(draw, level, random = Math.random) {
-    const { accuracy, ms } = difficulty[level];
+    const { accuracy, ms } = typeof level === 'number' ? difficulty[level] : level;
     const actions = [];
     let at = 0;
     while (at < ROUND) {

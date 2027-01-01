@@ -146,18 +146,19 @@ export function reward(state, kind, at, { points = 0, perfect = false, hits = 0,
 export function rewardDuel(state, attempt, at) {
     if (attempt.arenaEligible === false) return wallet(state);
     const { arenaScore, correctCount, rivalCorrect, opponent, rematch } = attempt;
-    const w = reward(state, 'duel', at, { points: arenaScore, perfect: correctCount === 10, hits: correctCount, qualifies: correctCount >= 5 });
+    const perfect = correctCount === (attempt.totalQuestions ?? 10);
+    const w = reward(state, 'duel', at, { points: arenaScore, perfect, hits: correctCount, qualifies: correctCount >= 5 });
     const week = arenaWeekRange(at).startMs;
     w.games++;
     w.correct += correctCount;
     if (arenaScore === 300) w.wins++;
     if (correctCount >= 9) w.nine++;
-    if (correctCount === 10) w.perfect++;
+    if (perfect) w.perfect++;
     w.seen = add(w.seen, opponent);
     if (!rematch) w.encounters = [...w.encounters, opponent].slice(-3);
-    w.recent = [{ correctCount, rivalCorrect, arenaScore }, ...w.recent].slice(0, 5);
+    w.recent = [{ correctCount, rivalCorrect, arenaScore, ...(attempt.live?{totalQuestions:attempt.totalQuestions}:{}) }, ...w.recent].slice(0, 5);
     unlock(w);
-    w.perfectRun = correctCount === 10 ? (w.runWeek === week ? w.perfectRun : 0) + 1 : 0;
+    w.perfectRun = perfect ? (w.runWeek === week ? w.perfectRun : 0) + 1 : 0;
     w.runWeek = week;
     if (!drawPools(w).covered) {
         if (w.games === 5 || w.games % 15 === 0) w.tickets++;

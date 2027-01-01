@@ -18,7 +18,7 @@ import { isPendingMistake } from './utils/mistake-notebook.js';
 import { saveMistakeNotebookChange, getMistakeNotebookUpdates } from './utils/mistake-notebook-service.js';
 const MistakeNotebookPreview = import.meta.env.DEV
     ? React.lazy(() => import('./components/MistakeNotebookPreview.jsx')) : null;
-import DuelArena, { DuelProgress, useDuelPool } from './components/DuelArena.jsx';
+import DuelArena, { useDuelPool } from './components/DuelArena.jsx';
 import { RankTransition } from './components/DuelRanks.jsx';
 import { rankPractice } from './utils/duel-questions.js';
 import { studyWords } from './utils/duel-study.js';
@@ -4102,7 +4102,7 @@ const AdvLessonHub = ({ node, advMeta, record, onBack, onStudy, onStartQuiz }) =
     );
 };
 
-const StudyMode = ({ duel, onDuel, unitId, categoryId, data, lessonTitle, onBack, onStartQuiz }) => {
+const StudyMode = ({ unitId, categoryId, data, lessonTitle, onBack, onStartQuiz }) => {
     const [viewMode, setViewMode] = useState('card');
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isFlipped, setIsFlipped] = useState(false);
@@ -4266,7 +4266,6 @@ const StudyMode = ({ duel, onDuel, unitId, categoryId, data, lessonTitle, onBack
                 </div>
             )}
             <div className="flex-shrink-0 bg-black/70 border-t-4 border-rpg-border p-3">
-                <DuelProgress info={duel} onClick={ready => ready ? onDuel() : onStartQuiz()} disabled={!studyData.length}/>
                 <RPGButton onClick={onStartQuiz} color="primary" disabled={studyData.length === 0} className="w-full py-3">
                     <Sword size={16} /> {isAdvanced ? '學完了，開始 10 題挑戰' : '開始挑戰'}
                 </RPGButton>
@@ -4378,7 +4377,7 @@ const PhraseGroupStudy = ({ group, part, onBack, onStartQuiz }) => {
     );
 };
 
-const BattleMode = ({ duel, quizData, optionPool = null, isBoss, practiceTitle, isChallenge = false, isPhrase = false, requiresPassingGrade = false, difficulty = 'hard', questionLimit = 20, onComplete, onFlee, currentRecord = null, arenaHistory = {} }) => {
+const BattleMode = ({ quizData, optionPool = null, isBoss, practiceTitle, isChallenge = false, isPhrase = false, requiresPassingGrade = false, difficulty = 'hard', questionLimit = 20, onComplete, onFlee, currentRecord = null, arenaHistory = {} }) => {
     // 所有模式都先顯示 menu 選擇作答模式
     const isEasy = !isPhrase && difficulty === 'easy';
     const maxHp = isPhrase ? 3 : (isEasy ? 5 : 3); // 片語固定 3 條命
@@ -4723,13 +4722,13 @@ const BattleMode = ({ duel, quizData, optionPool = null, isBoss, practiceTitle, 
 
     if (status === 'victory' || status === 'gameover') {
         const maxPossible = questions.length * 100;
-        const finishBattle = async (retry = false, goDuel = false) => {
+        const finishBattle = async (retry = false) => {
             if (submittingRef.current) return;
             submittingRef.current = true;
             setIsSubmitting(true);
             setSaveError('');
             try {
-                await onComplete({ score, rank: rankData.rank, battleLog, sessionId, goDuel,
+                await onComplete({ score, rank: rankData.rank, battleLog, sessionId,
                     plannedQuestions: questions.length, difficulty, quizMode,
                     completedAtMs: completedAtRef.current,
                     arenaCleared,
@@ -4792,8 +4791,6 @@ const BattleMode = ({ duel, quizData, optionPool = null, isBoss, practiceTitle, 
                             答對 {battleLog.filter(row=>row.isCorrect).length} / {battleLog.length} 題 · {CHECK_IN_GRADES.includes(rankData.rank) ? '達到打卡條件' : '取得 B 級即可打卡'}
                         </p>
 
-                        {!isPhrase && <DuelProgress info={duel} logs={battleLog} disabled={isSubmitting}
-                            onClick={() => finishBattle(false, true)}/>}
                         {/* RANKING 表格 */}
                         <div className="w-full bg-black/50 border-2 border-rpg-border p-2 mt-1">
                             <h4 className="text-rpg-accent font-pixel text-[10px] mb-1">- RANKING -</h4>
@@ -5090,7 +5087,7 @@ const App = () => {
     }, []);
     const mapPosition = useRef(null);
     const duelEnabled = isDuelWeek(arenaNow());
-    const duel = useDuelPool(duelEnabled && ['duel', 'study', 'quiz', 'challenge-quiz'].includes(view),
+    const duel = useDuelPool(duelEnabled && view === 'duel',
         currentUser?.uid, userData, LEVEL_MAPPING);
 
     useEffect(() => {
@@ -5765,11 +5762,11 @@ const App = () => {
         }
 
         setUserData(updatedUserData);
-        if (savedArena.attempt.promotion) {
+        if (view === 'rank-quiz' && savedArena.attempt.promotion) {
             setPromotion(savedArena.attempt.promotion);
             setView('rank-promotion');
         } else if (result.retry) setBattleKey(prev => prev + 1);
-        else setView((view === 'rank-quiz' || result.goDuel) && duelEnabled ? 'duel' : 'map');
+        else setView(view === 'rank-quiz' && duelEnabled ? 'duel' : 'map');
     };
 
     const prepareRankPractice = async (kind,pool,review) => {
@@ -6078,7 +6075,7 @@ const App = () => {
                 onStudy={() => { playSound('click'); setSelectedCategory('vocab'); setView('study'); }}
                 onStartQuiz={() => { playSound('click'); setView('quiz'); }}
             />;
-            case 'study': return <StudyMode duel={duel} onDuel={() => setView('duel')}
+            case 'study': return <StudyMode
                 unitId={selectedNode?.id}
                 categoryId={selectedCategory}
                 lessonTitle={selectedNode?.type === 'adv' ? (advMeta?.titles?.[String(selectedNode?.lesson)] || `進階單字 第 ${selectedNode?.lesson} 課`) : null}
@@ -6116,7 +6113,6 @@ const App = () => {
                 return <BattleMode
                     key={battleKey}
                     quizData={getQuizData()}
-                    duel={duel}
                     optionPool={isPhraseChallenge ? getPhraseChallengeOptionPool(challengeUnits) : getUnitOptionPool()}
                     isBoss={selectedNode?.type === 'boss'}
                     isChallenge={view === 'challenge-quiz'}

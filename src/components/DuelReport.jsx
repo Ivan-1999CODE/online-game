@@ -68,6 +68,6 @@ export default function DuelReport({recap,log,mastery=recap?.mastery,style=recap
             </div>
             {recap?.tickets>0 && <b className="rose">抽獎券 +{recap.tickets}</b>}
         </div>
-        <MasteryReceipt {...{result:mastery,style,live:!recap,current,details}}/>
+        <MasteryReceipt {...{result:mastery,style,live:!recap || recap.live,current,details}}/>
     </section>;
 }

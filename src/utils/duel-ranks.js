@@ -105,7 +105,7 @@ export function qualifyRank(previous, progress) {
     }};
 }
 
-export function settleRank(previous, { arenaScore, correctCount, forfeit = false, idleReason }, progress) {
+export function settleRank(previous, { arenaScore, correctCount, totalQuestions=10, forfeit = false, idleReason }, progress) {
     const from = rankAt(previous.score, previous.pending);
     // Idle matches take the exit penalty without adding a game or any answers.
     const idle = Boolean(idleReason);
@@ -116,8 +116,8 @@ export function settleRank(previous, { arenaScore, correctCount, forfeit = false
     const gains = [];
     if (!loss && !previous.pending) {
         gains.push(win ? { kind:'win', points:20 } : { kind:'draw', points:10 });
-        if (correctCount) gains.push({ kind:'correct', points:correctCount });
-        if (correctCount === 10) gains.push({ kind:'perfect', points:5 });
+        if (correctCount) gains.push({ kind:'correct', points:Math.min(10,correctCount) });
+        if (correctCount === totalQuestions) gains.push({ kind:'perfect', points:5 });
         if (streak >= 3) gains.push({ kind:'streak', points:3 });
     }
     const shieldBefore = previous.shields ?? 0;
@@ -132,7 +132,8 @@ export function settleRank(previous, { arenaScore, correctCount, forfeit = false
     const to = rankAt(score,pending);
     const newTier = to.index > Math.max(peakRank(previous).index,previous.rewardedThrough ?? 0);
     const shields = previous.pending ? shieldBefore : newTier && to.loss < 0 ? shieldCount : Math.max(0,shieldBefore - 1);
-    const stats = { ...previous, ...(pending && {pending:true}), score, peak: Math.max(score,previous.peak), streak, shields,
+    const priorQuestions = previous.questions ?? (previous.wins + previous.draws + previous.losses - (previous.forfeits || 0))*10;
+    const stats = { ...previous, ...(!idle && !forfeit && {questions:priorQuestions+totalQuestions}), ...(pending && {pending:true}), score, peak: Math.max(score,previous.peak), streak, shields,
         best: Math.max(previous.best,streak), correct: previous.correct + (idle ? 0 : correctCount),
         wins: previous.wins + Number(win), losses: previous.losses + Number(loss && !idle),
         draws: previous.draws + Number(!win && !loss) };
@@ -154,7 +155,9 @@ export function rankDifficulty(index) {
 export function careerStats(data) {
     const empty = () => ({ wins:0, draws:0, losses:0, correct:0, forfeits:0 });
     const ranked = empty();
+    let rankedQuestions=0, casualExtra=0;
     for (const season of Object.values(data.duelSeasons || {})) {
+        rankedQuestions += season.questions ?? ((season.wins||0)+(season.draws||0)+(season.losses||0)-(season.forfeits||0))*10;
         for (const key of Object.keys(ranked)) ranked[key] += season[key] || 0;
     }
     const finished = empty();
@@ -162,11 +165,12 @@ export function careerStats(data) {
     for (const row of Object.values(data.arenaHistory || {})) {
         const score = row.resultScore ?? row.arenaScore;
         if (row.mode !== 'duel' || row.friend || !row.completed || (row.arenaEligible === false && !row.zeroCorrect) ||
-            row.totalQuestions !== 10 || ![100,200,300].includes(score)) continue;
+            (!row.live && row.totalQuestions !== 10) || ![100,200,300].includes(score)) continue;
         const result = score === 300 ? 'wins' : score === 200 ? 'draws' : 'losses';
         finished[result]++;
         finished.correct += row.correctCount;
         if (row.ranked === false) {
+            casualExtra+=row.totalQuestions-10;
             casual[result]++;
             casual.correct += row.correctCount;
         }
@@ -182,7 +186,8 @@ export function careerStats(data) {
     for (const key of Object.keys(all)) all[key] = ranked[key] + casual[key];
     return [ranked,casual,all].map(row => {
         const games = row.wins + row.draws + row.losses;
-        const questions = (games - row.forfeits) * 10;
+        const casualQuestions=(casual.wins+casual.draws+casual.losses-casual.forfeits)*10+casualExtra;
+        const questions = row===ranked ? rankedQuestions : row===casual ? casualQuestions : rankedQuestions+casualQuestions;
         return { ...row, games, questions, winRate:games ? row.wins / games : null,
             accuracy:questions ? row.correct / questions : null };
     });

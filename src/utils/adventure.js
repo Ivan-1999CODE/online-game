@@ -87,7 +87,7 @@ export function activeStreak(tracker, at) {
 
 export const soloQualifies = result => result.completed === true && ['S','A','B'].includes(result.rank);
 export const duelQualifies = recap => !recap.idleReason && !recap.forfeit && !recap.friend && recap.completed === true &&
-    recap.rows?.length === 10 &&
+    (recap.live ? recap.rows?.length>0 && recap.rows.length===recap.totalQuestions : recap.rows?.length === 10) &&
     (recap.correctCount >= 5 || (recap.correctCount > 0 &&
         recap.rows.every(row => row.target.id === row.answer || recap.corrected?.includes(row.target.id))));
 

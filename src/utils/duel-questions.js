@@ -144,8 +144,9 @@ export async function rankPractice(kind, pool, known, review, units, load, rando
 
 export function rivalProbability(recent = [], solo = []) {
     const games = recent.slice(0, 5);
-    const extra = solo.slice(0, Math.max(0, 20 - games.length * 10));
-    const count = games.length * 10 + extra.length;
+    const played = games.reduce((n,g)=>n+(g.totalQuestions ?? 10),0);
+    const extra = solo.slice(0, Math.max(0, 20 - played));
+    const count = played + extra.length;
     const hits = games.reduce((sum, a) => sum + a.correctCount, 0) + extra.filter(Boolean).length;
     const rate = count < 10 ? 0.6 : hits / count;
     const easy = !games.length || (games.length >= 2 && games.slice(0, 2).every(a => a.arenaScore != null ? a.arenaScore === 100 : a.correctCount < a.rivalCorrect));

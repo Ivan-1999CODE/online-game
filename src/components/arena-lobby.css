@@ -1,0 +1,64 @@
+.duel .arena-home {
+    height:100%; min-height:428px; display:flex; flex-direction:column;
+    background:radial-gradient(ellipse at center,#421f51,#200e32 76%); color:#ffebcd;
+    --line:#805273; --sun:#ffda78;
+}
+.duel .arena-home button:not(:where(.home-start,.home-event,.lobby-rank)) {padding:0; color:inherit; background:none; border:0; box-shadow:none; border-radius:4px}
+.home-title {position:relative; display:grid; place-items:center; height:clamp(44px,6.8cqh,64px); flex:none; border-bottom:2px solid var(--line)}
+.home-title:after {content:''; position:absolute; bottom:-5px; width:9px; height:9px; background:var(--sun); transform:rotate(45deg); z-index:1}
+.duel .arena-home .home-title>button {position:absolute; left:1%; display:grid; place-items:center; width:44px; color:#ffdbad}
+.arena-home .home-title h1,.home-title h1 button.duel-title {font-size:clamp(18px,5.8cqw,28px); font-weight:900; letter-spacing:.06em; line-height:1; margin:0; color:#ffe0b7}
+.lobby-world {position:relative; isolation:isolate; flex:1; min-height:146px; overflow:hidden; container-type:size}
+.world-art,.sky-lights,.lobby-world:after {position:absolute; inset:0; pointer-events:none}
+.world-art {background:url('./arena-landscapes.png') var(--col) var(--row)/300% 300% no-repeat; transform:scale(1.032); image-rendering:pixelated}
+.lobby-world:after {content:''; background:linear-gradient(transparent 78%,#2a133b); z-index:1}
+.lobby-world[data-step="1"] .world-art {filter:brightness(.81) saturate(1.26) hue-rotate(-10deg)}
+.lobby-world[data-step="2"] .world-art {filter:brightness(.63) saturate(1.35) hue-rotate(12deg)}
+.lobby-world[data-rank="8"] .world-art {filter:saturate(1.14)}
+.lobby-world[data-step="1"] .sky-lights {background:linear-gradient(165deg,#2a145579,transparent 64%)}
+.lobby-world[data-step="2"] .sky-lights {background:linear-gradient(165deg,#170f5199,transparent 68%),radial-gradient(ellipse at 72% 50%,color-mix(in srgb,var(--glow) 30%,transparent),transparent 37%)}
+.lobby-world[data-rank="8"] .sky-lights {background:radial-gradient(ellipse at 66% 19%,#ffdc7a55,transparent 36%)}
+.sky-lights i {position:absolute; width:3px; height:3px; background:var(--glow); box-shadow:0 0 5px 1px var(--glow)}
+.sky-lights .star {width:6px; height:6px; background:white; clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%)}
+.sky-lights .mote {border-radius:50%}
+.lobby-world[data-rank="2"] .mote {width:2px;height:6px}
+.lobby-world[data-rank="6"] .mote {border-radius:0;transform:rotate(45deg)}
+.lobby-world[data-rank="5"][data-step="2"] .sky-lights {background:linear-gradient(115deg,transparent 25%,#38ffcd44 36%,transparent 45%,#89eeff44 51%,transparent 65%)}
+.lobby-world[data-rank="7"][data-step="2"] .sky-lights {background:radial-gradient(ellipse at 65% 15%,#aa64eb80,transparent 48%)}
+@media (prefers-reduced-motion:no-preference) {
+    .sky-lights .mote {animation:drift-light 4s ease-in-out infinite alternate}
+    [data-rank="3"] .sky-lights .mote {animation:drift-light 6s linear infinite reverse}
+    .sky-lights .star {animation:twinkle 2s ease-in-out infinite alternate}
+}
+@keyframes drift-light {from {opacity:.25;transform:translate(0,20px)} to {opacity:1;transform:translate(9px,-18px)}}
+@keyframes twinkle {to {opacity:.35; transform:scale(1.65)}}
+.duel .arena-home .lobby-rank {position:absolute; top:5%; left:5%; min-height:36px; padding:3px 5%; font-size:clamp(15px,4.6cqw,24px); font-weight:900;
+    color:#fff0c8; background:linear-gradient(#693723,#2b1423); border:3px double var(--metal); border-radius:11px;
+    box-shadow:0 3px 0 #2a153b, inset 0 0 9px #ed92534f; text-shadow:0 2px 1px #260e20}
+.lobby-rank:before,.lobby-rank:after {content:'◆'; color:var(--metal); font-size:.7em; margin:0 5px}
+.duel .lobby-world .lobby-hero {position:absolute; bottom:22%; left:8%; width:34%; height:43%; display:flex; justify-content:center; align-items:end;
+    transform-origin:bottom center; filter:drop-shadow(0 3px 1px #1e0f3180)}
+.lobby-hero>* {zoom:clamp(.5,min(calc(38cqh / 116px),calc(34cqw / 132px)),1.8)}
+.land-preview {position:absolute; z-index:2; right:2%; bottom:1%; display:flex; align-items:center; border-radius:8px; background:#190d2ee6; font-size:12px}
+.arena-home .land-preview button {width:44px; font-size:22px}
+.home-actions {display:grid; justify-items:center; gap:clamp(9px,2cqh,22px); padding:0 7% clamp(12px,3cqh,28px); background:linear-gradient(#2a133b,transparent)}
+.home-modes {display:flex; width:80%; border-bottom:1px solid var(--line)}
+.duel .arena-home .home-modes button {flex:1; position:relative; font-size:clamp(17px,5.1cqw,26px); font-weight:800; height:clamp(44px,7cqh,65px)}
+.home-modes button+button:before {content:''; position:absolute; height:45%; left:0; top:28%; border-left:1px solid var(--line)}
+.arena-home .home-modes button[aria-pressed=true] {color:var(--sun); text-shadow:0 0 14px #ffa32360}
+.home-modes [aria-pressed=true]:after {content:''; position:absolute; bottom:-2px; left:10%; right:10%; height:4px; background:var(--sun); border-radius:5px; box-shadow:0 0 9px #ff9400}
+.duel .arena-home .home-start {width:100%; height:clamp(54px,9.9cqh,90px); font-size:clamp(22px,7cqw,36px); font-weight:900; letter-spacing:.07em;
+    border:2px solid #ff9cbe; border-radius:13px; text-shadow:0 3px #950e37; color:#fff5d9; background:linear-gradient(#ff416e,#bb003d);
+    box-shadow:inset 0 3px #ff89b1, inset 0 -4px #900035,0 4px #69032d,0 8px 14px #12081d}
+.duel .arena-home .home-event {position:relative; width:100%; color:var(--sun); border:1.5px solid currentColor; border-radius:9px; display:flex; justify-content:space-evenly; align-items:center;
+    font-size:clamp(12px,3.68cqw,19px); height:clamp(44px,7cqh,65px); padding-top:5px; margin-top:10px}
+.home-event svg {width:1.3em}
+.home-event b {position:absolute; top:-.8em; left:3%; color:#311629; background:#ffdc76; border-radius:4px; font-size:.93em; padding:0 8px}
+.arena-home nav {display:flex; flex:none; border-top:1px solid var(--line); background:#1d102ddd}
+.duel .arena-home nav button {flex:1; height:clamp(58px,11cqh,86px); display:grid; place-items:center; align-content:center; gap:4px; font-size:clamp(13px,3.8cqw,19px)}
+.arena-home nav svg {width:1.5em; height:1.5em}
+.arena-home button:enabled:hover {color:#fff; background-color:#af78ff22}
+.arena-home [role=alert] {color:var(--rose); font-size:13px}
+.duel .lobby-menu {padding:18px; gap:14px}
+.duel .lobby-menu>button {min-height:54px}
+.duel .lobby-menu p {text-align:left; font-weight:500; line-height:1.7}

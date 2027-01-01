@@ -116,6 +116,14 @@
     .combat .combat-select button:nth-child(2) { font-size:17px }
     .combat-call { top:11%; font-size:14px }
 }
+@container (max-height:530px) {
+    .combat .combat-cards {padding:0 10px 4px; gap:5px}
+    .combat-cards .duel-meter {margin:-5px -10px 0}
+    .combat-play .combat-stage {height:clamp(124px,29cqh,146px)}
+    .combat-cards .duel-options button {min-height:46px; font-size:14px; padding:4px}
+    .combat-cards .duel-prompt {padding:4px; font-size:21px}
+    .combat-play .combat-status {margin-inline:-10px; font-size:13px}
+}
 @container (max-height:490px) {
     .combat-stage:has(+ .combat-setup) { height:123px }
     .combat-setup { gap:4px; padding-top:4px }

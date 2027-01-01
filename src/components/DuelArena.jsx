@@ -4,21 +4,22 @@ import { db } from '../config/firebase';
 import { arenaNow } from '../utils/arena-session-service.js';
 import { playMusic, stopMusic } from '../utils/audio.js';
 import { createSessionId } from '../utils/session-id.js';
-import { buildDuelQuestions, planOpponent, wordKey, logItem, practicePool } from '../utils/duel-questions.js';
+import { buildDuelQuestions, rivalProbability, practicePool } from '../utils/duel-questions.js';
 import { normaliseEnglish } from '../constants/quizOptionRules.js';
 import { playerWallet, findOpponent } from '../utils/duel-rewards.js';
 import { commitDuel, loadPersonalPool } from '../utils/duel-service.js';
-import { Collection, DuelHeader, Lobby, Hero } from './DuelHeroes.jsx';
+import { Collection, DuelHeader, Hero } from './DuelHeroes.jsx';
 import SeasonMissions, { SeasonLink } from './SeasonMissions.jsx';
 import { Finale, Match, Pairing, Recap, Corrections } from './DuelMatch.jsx';
 import { pickDuelScene } from '../utils/duel-scenes.js';
 import { equippedScene, heroPalette } from '../utils/duel-shop.js';
 import { StudyLink } from './DuelShop.jsx';
-import { rankAt, semester, seasonStats, rankChallenge, trainingKey, hasFounderMedal } from '../utils/duel-ranks.js';
+import { rankAt, rankDifficulty, semester, seasonStats, rankChallenge, trainingKey, hasFounderMedal } from '../utils/duel-ranks.js';
 import { studyProgress, reviewWords } from '../utils/duel-study.js';
 import { RankSummary, RankBook, RankTransition, RankBoard, FounderMedal } from './DuelRanks.jsx';
 import { friendRoomKey, trialPlayer } from '../utils/friend-profiles.js';
 import { masteryView, battleStyle } from '../utils/hero-mastery.js';
+import ArenaLobby from './ArenaLobby.jsx';
 import HeroMastery from './HeroMastery.jsx';
 
 const Combat = import.meta.env.DEV && __DUEL_TRIAL__ ? React.lazy(() => import('./DuelCombat.jsx')) : null;
@@ -65,30 +66,15 @@ export function useDuelPool(enabled, uid, data, levels) {
     return enabled ? (pool || { loading: true }) : null;
 }
 
-export function DuelProgress({ info, logs, onClick, disabled }) {
-    if (!info) return null;
-    if (info.error) return <button className="duel-progress" onClick={info.retry}>題庫讀取失敗 · 重試</button>;
-    if (info.loading) return <p className="duel-progress">正在核對單字…</p>;
-    const known = new Set(info.pool.filter(row => row.correct).map(row => normaliseEnglish(row.target.word)));
-    for (const log of logs || []) if (log.isCorrect && wordKey(logItem(log))) known.add(normaliseEnglish(log.targetWord));
-    const count = known.size;
-    const unlocked = count >= 10 || info.unlocked;
-    if (logs && info.unlocked) return null;
-    const progress = '本回新增 ' + (count - info.count) + ' 個 · 累積 ' + count + ' / 10 個';
-    if (logs && !unlocked) return <p className="duel-progress">{progress}</p>;
-    return <button className="duel-progress" disabled={disabled} onClick={() => onClick(unlocked)}>
-        {logs ? '解鎖了！來打一場 ›' : unlocked ? '前往競技場 ›' : '去單人挑戰 · 已答對 ' + count + ' / 10 個單字 ›'}
-    </button>;
-}
-
 function promotionHint({missing,due,target}) {
     const tasks = [missing && '答對 '+missing+' 個新單字', due && '跨日答對 '+due+' 個單字'].filter(Boolean);
-    return tasks.length ? '再'+tasks.join('、')+'，就能晉升'+target.name+'！' : '學習已達標！';
+    return tasks.length ? '再'+tasks.join('、')+'，就能晉升'+target.name+'！' : '補強單字';
 }
 
 export default function DuelArena({ uid, data, info, onSaved, back, practice, levels }) {
     const combatKey = 'english-quest:unsaved-combat:' + uid;
     const [page, setPage] = useState(() => initialPage(combatKey));
+    const [ranked,setRanked] = useState(true);
     const [ownedOnly,setOwnedOnly] = useState(false);
     const [masteryFrom,setMasteryFrom] = useState('lobby');
     const [game, setGame] = useState(null);
@@ -136,7 +122,7 @@ export default function DuelArena({ uid, data, info, onSaved, back, practice, le
         else stopMusic();
     }, [music, page === 'combat']);
     useEffect(() => {
-        if (!['lobby','ranks','board','shop','tasks','season','album','practice'].includes(page)) return;
+        if (!['lobby','missions','standings','ranks','board','shop','tasks','season','album','practice'].includes(page)) return;
         const tick = setInterval(() => refreshSeason(n => n + 1), 60000);
         return () => clearInterval(tick);
     }, [page]);
@@ -194,11 +180,12 @@ export default function DuelArena({ uid, data, info, onSaved, back, practice, le
         const rival = opponent ?? findOpponent(w);
         const seasonKey = ranked ? semester(arenaNow()).key : null;
         if (ranked && !seasonKey) { open('lobby'); setError('目前休賽中，請選擇休閒賽。'); return; }
-        setGame({ id: createSessionId(), scene: scene.id, seasonKey, loss:record.pending ? 0 : division.loss, reserved:true, timed: true, opponent: rival, rematch: opponent != null, hero: w.hero,
+        setGame({ id: createSessionId(), scene: scene.id, seasonKey, loss:record.pending ? 0 : division.loss, reserved:true, live:true, opponent: rival, rematch: opponent != null, hero: w.hero,
             pending:!!record.pending,
             shields:ranked ? record.shields ?? 0 : 0,
             heroStyle:{...battleStyle(data.heroMastery,w.hero,page==='recap'),palette:heroPalette(w,w.hero)},
-            questions: planOpponent(questions, ranked ? division.index : null, rival, w.recent, data.soloSamples) });
+            questions, pool:info.pool,
+            difficulty:ranked ? rankDifficulty(division.index) : {chance:rivalProbability(w.recent,data.soloSamples),pace:1} });
         // Retry autoplay during the user's gesture before the timed countdown.
         if (ranked) playMusic('arena');
         open('pairing');
@@ -249,47 +236,51 @@ export default function DuelArena({ uid, data, info, onSaved, back, practice, le
         } finally { setBusy(false); }
     };
     const collection = ['shop', 'tasks', 'album', 'draw'].includes(page);
-    const parent = page === 'retry' ? 'recap' : page === 'mastery' ? masteryFrom : 'lobby';
+    const parent = page === 'retry' ? 'recap' : page === 'mastery' ? masteryFrom :
+        ({board:'standings',season:'missions',tasks:'missions',shop:'more',draw:'more',rules:'more'})[page] || 'lobby';
     return <section className="duel" ref={scroller} aria-label="英雄競技場">
         {page === 'combat' && Combat && <React.Suspense fallback={<p>準備戰場中…</p>}>
             <Combat hero={w.hero} wallet={w} info={info} scene={rotation.id} onSaved={onSaved} back={() => open('lobby')}
                 owned={w.owned} records={data.heroMastery} {...{submit,busy,combatKey}}/>
         </React.Suspense>}
-        {!['combat','match','pairing','finale','transition','exit','saving'].includes(page) && <DuelHeader w={w}
-            label={page === 'lobby' ? '世界地圖' : parent === 'recap' ? '回顧' : parent === 'album' ? '角色圖鑑' : '競技場'}
-            back={() => { if (!busy) page === 'lobby' ? back() : open(parent); }}/>}
-        {error && <p role="alert">{error}</p>}
+        {!['lobby','combat','match','pairing','finale','transition','exit','saving'].includes(page) && <DuelHeader w={w}
+            label={parent === 'recap' ? '回顧' : parent === 'album' ? '角色圖鑑' : ({standings:'排位榜',missions:'任務',more:'更多'})[parent] || '競技場'}
+            back={() => { if (!busy) open(parent); }}/>}
+        {error && page!=='lobby' && <p role="alert">{error}</p>}
         {page === 'mastery' && <HeroMastery view={view(viewed)} palette={heroPalette(w,viewed)} {...{submit,busy}}
             browse={masteryFrom==='album' ? w.owned : undefined} select={setMasteryHero}/>}
-        {page === 'lobby' && <Lobby view={view(w.hero)} {...{ scene, w, open, division }}>
+        {page === 'lobby' && <ArenaLobby {...{w,division,season,data,info,open,back,start,pending,finish,busy,error,ranked,setRanked}}/>}
+        {page==='standings' && <div className="duel-stack lobby-menu">
+            <h2>排位榜</h2>
             <RankSummary {...{season,goal,open}} stats={record}/>
-            {goal?.pending && !pending && <button onClick={()=>open('practice')} className="duel-between rank-learn-link">
-                <span className="gold">{promotionHint(goal)}</span><span>前往學習 ›</span>
-            </button>}
-            {pending ? <button className="primary" onClick={() => finish(pending)}>重試上場結算</button>
-                : info.loading ? <p>正在核對題庫…</p> : info.error ? <button onClick={info.retry}>無法載入題庫 · 重試</button>
-                : !info.unlocked ? <>
-                    <p>已答對 {info.count} / 10 個，再 {10 - info.count} 個就能對戰！</p>
-                    <button className="primary" onClick={back}>前往單人挑戰 ›</button>
-                </> : <>
-                    <div className="duel-two rank-actions">
-                        <button className="primary" disabled={!season.key} onClick={() => start(null,true)}>
-                            排位賽<small>依段位配對</small>
-                            <small>{!season.key ? '休賽中' : record.pending ? '暫停加扣分' : record.shields ? '完賽落敗不扣分' : division.loss < 0 ? '落敗扣 ' + -division.loss + ' 分' : '落敗不扣分'}</small>
-                        </button>
-                        <button onClick={() => start()}>休閒賽<small>依近期答對率配對</small><small>不計排位分</small></button>
-                    </div>
-                    <small>每場 10 題 · 每題 10 秒 · 對手為 AI<br/>答對 5 題可打卡，答對 1～4 題可全訂正補打卡。</small>
-                </>}
-            {season.key === trainingKey && <FounderMedal training earned={hasFounderMedal(data.duelSeasons)}/>}
-            {season.key && <button className="duel-between" onClick={() => open('board')}>
-                <span className="gold">學期排位榜</span><span>升階進度與對戰統計 ›</span>
-            </button>}
-            <small>答對至少 1 題才有金幣。連續 3 題逾時不計場次及獎勵，排位比照中離。</small>
+            {season.key && <button className="primary" onClick={()=>open('board')}>學期排位榜 · 對戰統計 ›</button>}
+            <button onClick={()=>open('ranks')}>升階進度與段位獎勵 ›</button>
+            {goal && <button onClick={()=>open('practice')}>{promotionHint(goal)} · 前往學習 ›</button>}
+        </div>}
+        {page==='missions' && <div className="duel-stack lobby-menu">
+            <h2>任務</h2>
+            <FounderMedal training={season.key===trainingKey} earned={hasFounderMedal(data.duelSeasons)}/>
             <SeasonLink w={w} open={open}/>
             <StudyLink study={data.duelStudy} w={w} open={open}/>
-            {pending || !data.lastDuelId ? null : <button onClick={previous}>上次對戰回顧 · 接續訂正 ›</button>}
-        </Lobby>}
+            {goal && <button onClick={()=>open('practice')}>{promotionHint(goal)} · 前往學習 ›</button>}
+        </div>}
+        {page==='more' && <div className="duel-stack lobby-menu">
+            <h2>更多</h2>
+            <button onClick={()=>open('shop')}>金幣商店 · {w.coins} 金幣 ›</button>
+            <button onClick={()=>open('draw')}>抽角色 · {w.tickets} 張券 ›</button>
+            <button onClick={()=>open('mastery')}>角色精通 · {view(w.hero).count} 場 ›</button>
+            <button disabled={!!pending || !data.lastDuelId} onClick={previous}>上次對戰回顧 · 接續訂正 ›</button>
+            <button onClick={()=>open('rules')}>對戰說明 · {scene.name} ›</button>
+            {Combat && <button onClick={()=>open('combat')}>本機試玩 · 自選難度與好友切磋 ›</button>}
+        </div>}
+        {page==='rules' && <div className="duel-stack lobby-menu">
+            <h2>即時對戰</h2>
+            <p>每場 60 秒，每題最多 10 秒。答對就攻擊，雙方在 0.3 秒內出招會互相格擋。連答第 3 題發動技能，第 6 題發動必殺。</p>
+            <p>先擊倒對手就獲勝，時間到比剩餘血量。排位賽依段位配對，休閒賽依近期答對率配對，對手皆為 AI。休閒賽不計排位分。</p>
+            <p>答對至少 1 題才有金幣，答對 5 題可打卡，答對 1～4 題可訂正全部錯題補打卡。精通需答對至少 5 題且正確率達 50%。</p>
+            <p>連續 3 題逾時不計場次及獎勵，排位比照中離。開戰後倒數不會暫停。</p>
+            <button onClick={()=>open('ranks')}>段位規則 ›</button>
+        </div>}
         {page === 'season' && <SeasonMissions key={season.key} {...{w,open,submit,busy,Hero}}/>}
         {page === 'board' && <RankBoard key={season.key} uid={uid} season={season} stats={record} data={data} open={open}/>}
         {page === 'ranks' && <RankBook season={season} stats={record} seasons={data.duelSeasons} open={open} goal={goal}/>}

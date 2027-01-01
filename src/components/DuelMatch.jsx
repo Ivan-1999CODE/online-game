@@ -3,9 +3,11 @@ import { Check, Crown, Volume2, X, LogOut } from 'lucide-react';
 import { arenaNow } from '../utils/arena-session-service.js';
 import { shuffleWith } from '../utils/phrase-library.js';
 import { createSessionId } from '../utils/session-id.js';
-import { playMusic, playSound, speakText, prepareVictory, playVictory } from '../utils/audio.js';
+import { playMusic, playSound, speakText, playVictory } from '../utils/audio.js';
 import { heroes, firstSecret } from '../utils/duel-rewards.js';
-import { scoredRow, totals, DUEL_MS } from '../utils/duel-scoring.js';
+import { DUEL_MS } from '../utils/duel-scoring.js';
+import { Live, Options } from './LiveCombat.jsx';
+import { liveGame, liveReceipt } from '../utils/arena-live.js';
 import { Hero, Sparkles } from './DuelHeroes.jsx';
 import HeroPortrait from './HeroPortrait.jsx';
 import DuelReport from './DuelReport.jsx';
@@ -16,88 +18,8 @@ import { pairingTime } from '../utils/duel-scenes.js';
 const selected = (row, id) => row.options.find(o => o.id === id);
 const correct = row => row.answer === row.target.id;
 
-export function Options({ question, answer, reveal, onChoose, disabled }) {
-    return <>
-        <div className="duel-prompt"><small>選出正確的中文</small>{question.target.word}</div>
-        <div className="duel-two duel-options">
-            {question.options.map((o, i) => <button key={o.id} disabled={disabled} onClick={() => onChoose(o.id)}
-                className={reveal && o.id === question.target.id ? 'right' :
-                    answer === o.id ? (reveal ? 'miss' : 'chosen') : ''}>
-                <span>{reveal && o.id === question.target.id ? '✓' : reveal && answer === o.id ? '✕' : 'ABCD'[i]}</span>{o.chinese}
-            </button>)}
-        </div>
-    </>;
-}
-
 const signed = n => (n >= 0 ? '+' : '') + n;
 const seconds = ms => (ms / 1000).toFixed(1) + ' 秒';
-
-function Round({ scene, q, onAnswer, score, opponent, hero, palette, index, leave }) {
-    const [elapsed, setElapsed] = useState(0);
-    const [locked, setLocked] = useState(null);
-    const roundHeader = useRef(null);
-    const start = useRef(0);
-    const lock = id => {
-        const time = Math.min(DUEL_MS, Math.floor(performance.now() - start.current));
-        const answer = time >= DUEL_MS ? null : id;
-        const answeredAt = Math.floor(arenaNow());
-        setLocked(previous => previous ?? { answer, elapsed: time, answeredAt });
-        setElapsed(time);
-    };
-
-    // The clock continues after either player locks. Both deadlines are relative
-    // to the same start, so waiting never changes an answer or its points.
-    useLayoutEffect(() => {
-        roundHeader.current.closest('.duel').scrollTop = 0;
-        start.current = performance.now();
-        const timer = setInterval(() => {
-            const time = Math.min(DUEL_MS, Math.floor(performance.now() - start.current));
-            setElapsed(time);
-            if (time >= DUEL_MS) {
-                setLocked(previous => previous ?? { answer: null, elapsed: DUEL_MS });
-                clearInterval(timer);
-            }
-        }, 30);
-        return () => clearInterval(timer);
-    }, []);
-    const rivalDone = elapsed >= q.delay;
-    const reveal = Boolean(locked && rivalDone);
-    const row = reveal ? scoredRow({ ...q, ...locked }) : null;
-    const mine = locked?.answer === q.target.id;
-    const remaining = DUEL_MS - (reveal ? Math.max(locked.elapsed, q.delay) : elapsed);
-    const advance = useRef(onAnswer);
-    advance.current = onAnswer;
-    useEffect(() => {
-        if (!reveal) return;
-        const at = Math.floor(arenaNow());
-        playSound(mine ? 'correct' : 'wrong');
-        const timer = setTimeout(() => advance.current(scoredRow({ ...q, ...locked }), at), mine ? 1300 : 2000);
-        return () => clearTimeout(timer);
-    }, [reveal, q, locked, mine]);
-    const status = (time, points) => points != null
-        ? <small className="duel-gain">{time === DUEL_MS ? '逾時' : seconds(time)} <b>{signed(points)}</b></small>
-        : <small>{time != null ? '已作答' : '作答中'}</small>;
-    return <>
-        <header ref={roundHeader}><b>第 {index + 1} / 10 題</b><span>{reveal ? '答案揭曉' : '剩 ' + seconds(remaining)}</span>
-            <button disabled={reveal} onClick={leave}>退出</button></header>
-        <div className="duel-meter"><div style={{ width: (remaining / DUEL_MS * 100) + '%' }}/></div>
-        <div className="duel-versus duel-live" data-scene={scene}>
-            <div className="duel-me">你{status(locked?.elapsed, row?.points)}<Hero id={hero} palette={palette} size={80}/></div>
-            <strong className="duel-score" aria-label="目前比分">{reveal && index === 9 ? '終局' : <>
-                <span className="duel-me">{score.score + (row?.points ?? 0)}</span>
-                <i>:</i>
-                <span className="duel-them">{score.rivalScore + (row?.rivalPoints ?? 0)}</span>
-            </>}</strong>
-            <div className="duel-them">{heroes[opponent]}{status(rivalDone ? q.delay : null, row?.rivalPoints)}<Hero id={opponent} size={80}/></div>
-        </div>
-        <div className="duel-stack">
-            <Options question={q} answer={locked?.answer} reveal={reveal} onChoose={lock} disabled={!!locked}/>
-            <p aria-live="polite">{reveal ? <span className={mine ? 'mint' : 'gold'}>
-                {mine ? '✓ 答對了！' : (row.timeout ? '逾時' : '✕ 答錯') + ' · 正解是「' + q.target.chinese + '」'}</span>
-                : locked ? '已鎖定 · 等待對手作答' : rivalDone ? '對手已作答，換你了！' : '雙方作答後揭曉答案'}</p>
-        </div>
-    </>;
-}
 
 function QuitDialog({ game, resume, leave }) {
     const ref = useRef(null);
@@ -205,7 +127,7 @@ export function Pairing({ game, cancel, ready, busy }) {
             </div>
             <div className="duel-them"><Fighter id={game.opponent} name={heroes[game.opponent]}/></div>
         </div>
-        <p>共 10 題 · 每題 10 秒</p>
+        <p>60 秒 · 答對攻擊，同時出招可格擋</p>
         <button disabled={busy} onClick={cancel}>{busy ? '正在開戰…' : '取消對戰'}</button>
     </div>;
     return <div className={'duel-intro pairing' + (found ? ' paired' : '') + (intro[0].ms > 4000 ? ' extended' : '')}
@@ -220,27 +142,21 @@ export function Pairing({ game, cancel, ready, busy }) {
                 </div>
             </div>
         </div>
-        <p>10 題 · 答對越快得分越高<small>第 1 題開始後離開算落敗{game.seasonKey && game.loss ? '，扣 ' + -game.loss + ' 分' : ''}</small></p>
+        <p>60 秒 · 擊倒對手或剩餘血量較高獲勝<small>第 1 題開始後離開算落敗{game.seasonKey && game.loss ? '，扣 ' + -game.loss + ' 分' : ''}</small></p>
         <button disabled={busy} onClick={cancel}>{busy ? '正在開戰…' : '取消對戰'}</button>
     </div>;
 }
 
 export function Match({ game, leave, finish }) {
-    const [rows, setRows] = useState([]);
-    const [quit, setQuit] = useState(false);
-    useEffect(() => prepareVictory(game.hero, game.opponent), [game.hero, game.opponent]);
-    return <><Round scene={game.scene} palette={game.heroStyle?.palette} key={rows.length} q={game.questions[rows.length]} hero={game.hero} opponent={game.opponent}
-        index={rows.length} score={totals(rows)}
-        leave={() => setQuit(true)} onAnswer={(row, at) => {
-            const next = [...rows, row];
-            if (next.length < 10) setRows(next);
-            else {
-                const { questions, ...match } = game;
-                finish({ ...match, at, rows: next });
-            }
-        }}/>
+    const [fight] = useState(()=>liveGame(game));
+    const [quit,setQuit] = useState(false);
+    const [reduced] = useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
+    return <div className="combat">
+        <Live game={fight} reduced={reduced}
+            controls={<button onClick={()=>setQuit(true)}>退出</button>}
+            done={()=>finish(liveReceipt(game,fight.state,Math.floor(arenaNow())))}/>
         {quit && <QuitDialog game={game} resume={() => setQuit(false)} leave={leave}/>}
-    </>;
+    </div>;
 }
 
 const outcome = points => points === 300 ? '勝利' : points === 200 ? '平手' : '落敗';
@@ -293,15 +209,15 @@ export function Finale({ recap, done }) {
         <b>{title}</b><strong>{Math.round(score * progress)}</strong>
     </div>;
     return <div className={'duel-finale' + (recap.ranking?.gains?.length ? ' with-gains' : '')}>
-        <small>✦　FINAL SCORE　✦</small>
-        <h1 aria-live="polite"><span key={String(finished)}>{finished ? outcome(resultScore) : '最終比分'}</span></h1>
+        <small>{recap.live?'✦　剩餘血量　✦':'✦　FINAL SCORE　✦'}</small>
+        <h1 aria-live="polite"><span key={String(finished)}>{finished ? outcome(resultScore) : recap.live?'戰鬥結束':'最終比分'}</span></h1>
         <div className="duel-finalists">
             {fighter(recap.hero, '你', recap.score, won, style?.frame!=='off' && style)}
             <span>VS</span>
             {fighter(recap.opponent, heroes[recap.opponent], recap.rivalScore ?? recap.rivalCorrect, !won && !tied)}
         </div>
         {finished && <Sparkles/>}
-        <p>{finished ? (tied ? '勢均力敵！' : won ? '你領先 ' + (recap.score - recap.rivalScore) + ' 分！' :
+        <p>{recap.live ? (recap.knockout?'擊倒！':'時間到')+' · 格擋 '+recap.blocks+' 次' : finished ? (tied ? '勢均力敵！' : won ? '你領先 ' + (recap.score - recap.rivalScore) + ' 分！' :
             '相差 ' + (recap.rivalScore - recap.score) + ' 分，再試一次！') : '正在計算雙方得分…'}</p>
         {recap.ranking && <div className={'duel-settlement' + (finished ? '' : ' pending')}>
             <RankResult ranking={recap.ranking} animate={finished && !reduce}/>
@@ -311,7 +227,8 @@ export function Finale({ recap, done }) {
     </div>;
 }
 
-const pending = recap => recap.rows.filter(r => !correct(r) && !recap.corrected.includes(r.target.id));
+const mistakes = recap => [...new Map(recap.rows.filter(r=>!correct(r)).map(r=>[r.target.id,r])).values()];
+const pending = recap => mistakes(recap).filter(r=>!recap.corrected.includes(r.target.id));
 
 function ReviewScore({ mine, right, time, points }) {
     const Icon = right ? Check : X;
@@ -325,6 +242,7 @@ function ReviewScore({ mine, right, time, points }) {
 export function Recap({ recap, retry, start, open, records, goal, score }) {
     const remaining = pending(recap);
     return <div className="duel-stack duel-recap">
+        {recap.live && <small>剩餘血量 · 格擋 {recap.blocks} 次</small>}
         <div className="duel-result">
             <div className="duel-me">你<strong>{recap.score}</strong></div>
             <h2>{recap.idleReason ? '不計場次' : outcome(recap.resultScore ?? recap.arenaScore)}</h2>
@@ -343,20 +261,21 @@ export function Recap({ recap, retry, start, open, records, goal, score }) {
         {goal?.pending && <RankChallenge {...{goal,score,open}} play={()=>start()}/>}
         {recap.promotion && <small className="mint">跨日或單字目標達成，已完成晉級！</small>}
         {recap.seasonKey && !recap.ranking && <small>賽季已切換，本場不計排位分。</small>}
-        {!recap.bonusOnly && recap.rivalScore != null && <small>舊制紀錄 · 此場答錯或逾時有扣分</small>}
+        {!recap.live && !recap.bonusOnly && recap.rivalScore != null && <small>舊制紀錄 · 此場答錯或逾時有扣分</small>}
         {remaining.length > 0 && <button className="primary" onClick={retry}>重練 {remaining.length} 題</button>}
         <div className="duel-review-list">
-            <div className="duel-columns"><span>單字</span><span className="duel-me">你</span><span className="duel-them">對手</span></div>
-            {recap.rows.map(r => <div key={r.target.id} className={'duel-review' + (correct(r) ? '' : ' missed')}>
+            <div className="duel-columns"><span>單字</span><span className="duel-me">你</span><span className="duel-them">{recap.live?'耗時':'對手'}</span></div>
+            {recap.rows.map((r,i) => <div key={i} className={'duel-review' + (correct(r) ? '' : ' missed')}>
                 <div>
                     <button onClick={() => speakText(r.target.word)} aria-label={'朗讀 ' + r.target.word}>
                         <span>{r.target.word}</span><Volume2 size={15}/>
                     </button>
                     {!correct(r) && <div className="duel-meaning"><span>正解</span>{r.target.chinese}</div>}
-                    {recap.corrected.includes(r.target.id) && <small>已訂正</small>}
+                    {!correct(r) && recap.corrected.includes(r.target.id) && <small>已訂正</small>}
                 </div>
                 <ReviewScore mine right={correct(r)} time={r.elapsed} points={r.points}/>
-                <ReviewScore right={r.rival === r.target.id} time={r.delay} points={r.rivalPoints}/>
+                {recap.live ? <small>{r.answer===null?'逾時':seconds(r.elapsed)}</small> :
+                    <ReviewScore right={r.rival === r.target.id} time={r.delay} points={r.rivalPoints}/>}
             </div>)}
         </div>
         {!!recap.unlocked.length && <button onClick={() => open('album')}>新角色　{recap.unlocked.map(id => heroes[id]).join('、')} · 換裝 ›</button>}
@@ -378,9 +297,9 @@ export function Corrections({ recap, submit, busy, back, again }) {
         if (await submit(action)) setSaved(true);
     };
     return <div className="duel-stack">
-        <h2>已訂正 {recap.corrected.length} / {10 - recap.correctCount}</h2>
+        <h2>已訂正 {recap.corrected.length} / {mistakes(recap).length}</h2>
         {q ? <>
-            <small>錯題重練 · 不限時 · {recap.idleReason ? '本場訂正不發獎勵' : recap.zeroCorrect ? '本場訂正不發金幣' : '不改變比分'}</small>
+            <small>錯題重練 · 不限時 · {recap.idleReason ? '本場訂正不發獎勵' : recap.zeroCorrect ? '本場訂正不發金幣' : '不改變勝負'}</small>
             <Options question={q} answer={choice?.answer} disabled={!!choice} reveal={!!choice}
                 onChoose={id => send({ kind: 'correct', eventId: createSessionId(), matchId: recap.id, id: q.target.id, answer: id })}/>
             {choice && <p className="gold">{answer.id === q.target.id ? '✓ 已答對' : '正解'}　{q.target.word} · {q.target.chinese}</p>}

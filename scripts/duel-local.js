@@ -79,6 +79,9 @@ const initial = {
             }))},
             triviaReading:{week:weekStart,ids:student==='packs'?[0,26,62,116,145,176].map(i=>TRIVIA_CARDS[i].id):[]}
         } : {}),
+        ...(student === 'vista' ? {
+            duelWallet:{hero:23,owned:[0,1,23],seen:[0,1,6,8,23],coins:500,tickets:2}
+        } : {}),
         ...(student === 'album' ? {
             heroMastery:{0:{count:29},1:{count:12},2:{count:7},6:{count:3}},
             duelWallet:{hero:0,owned:[0,1,2,4,6,8,23],seen:[0,1,2,4,6,8,13,15,23],games:51,wins:19,coins:180,tickets:2}

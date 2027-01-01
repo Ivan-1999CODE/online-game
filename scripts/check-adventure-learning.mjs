@@ -20,6 +20,10 @@ async function check(kind) {
     p.on('console',msg=>{if(msg.type()==='error' && msg.text().includes('儲存')) console.error(msg.text())});
     const btn=name=>p.getByRole('button',{name}).first();
     const click=name=>btn(name).click();
+    const checkPracticeFocus=async()=>{
+        assert.equal(await p.locator('.duel-progress').count(),0);
+        assert.equal(await p.getByRole('button',{name:/競技場|排位賽|來打一場/}).count(),0);
+    };
     const shot=name=>p.screenshot({path:'outputs/adventure-local/'+kind+'-'+name+'.png'});
     try {
         await p.goto(url+student+'&signedout',{timeout:90000});
@@ -48,6 +52,8 @@ async function check(kind) {
             await click(/UNIT 1 /);
             await click('簡單模式');
             await click('單字寶箱 A');
+            await btn('開始挑戰').waitFor();
+            await checkPracticeFocus();
             await click('開始挑戰');
         }
         await click('標準模式');
@@ -66,6 +72,7 @@ async function check(kind) {
             await p.waitForTimeout(125);
         }
         await btn('CONTINUE').waitFor();
+        await checkPracticeFocus();
         await shot('result');
         await click('CONTINUE');
         await btn('收下今日印章').waitFor();
