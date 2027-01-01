@@ -35,7 +35,7 @@ const getTimestampMs = value => {
 };
 
 export const getStudentOnlineDays = (student, range, nowMs = Date.now()) => {
-    const activity = student.arenaTierProgress?.activity;
+    const activity = student.onlineActivity || student.arenaTierProgress?.activity;
     const tracker = activity?.onlineDays;
     const known = new Set([
         ...(tracker?.dates || []),

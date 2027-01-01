@@ -173,11 +173,10 @@ try {
         }
         for(const [i,p] of [a,b].entries()) {
             await p.getByText(/有玩家連續 3 題逾時，雙方不計分/).waitFor();
-            await p.getByText(/本週對戰實增 0 分/).waitFor();
-            await p.getByText(/今日好友計分 0 \/ 2 場/).waitFor();
+            assert.doesNotMatch(await p.locator('.combat-result').innerText(),/本週對戰實增|今日好友計分/);
             const [row]=Object.values((await state(p,users[i])).arenaHistory);
             assert.equal(row.arenaEligible,false);
-            assert.equal(row.arenaScore,0);
+            assert.equal(row.arenaScore,undefined);
             assert.ok(row.correctCount>0);
             await shot(p,'zero-'+i);
         }
@@ -194,8 +193,10 @@ try {
         if(await a.locator('.combat-result').count())break;
         await (await pick(a,true)).click();
     }
-    await a.getByText(/實增 150 分/).waitFor();
-    await b.getByText(/實增 50 分/).waitFor();
+    for(const p of [a,b]){
+        await p.getByText(/好友練習 · 格擋/).waitFor();
+        assert.doesNotMatch(await p.locator('.combat-result').innerText(),/實增|好友計分/);
+    }
     if(styled){
         await styles(a,'.duel-result > div',false);
         await styles(b,'.duel-result > div',true);
@@ -226,7 +227,7 @@ try {
     const code=(await b.getByRole('heading',{name:/房號 \d{6}/}).innerText()).match(/\d{6}/)[0];
     await a.getByLabel('房號').fill(code);
     await click(a,'加入房間');
-    await a.getByText('今天已和這位好友計分').first().waitFor();
+    await a.getByText('好友練習 · 不計排位').first().waitFor();
     await shot(a,'repeat');
     assert.equal(Object.keys((await state(b,users[1])).arenaHistory).length,completedMatches);
     assert.deepEqual(errors,[]);

@@ -1,7 +1,7 @@
 // Simulate 20 weeks of five ranked games on each of five school days.
 import { createSeededRandom } from '../src/utils/phrase-library.js';
 import { duelPoints, rivalDelay } from '../src/utils/duel-scoring.js';
-import { rankAt, rankDifficulty, seasonStats, settleRank } from '../src/utils/duel-ranks.js';
+import { ranks, rankAt, rankDifficulty, seasonStats, settleRank } from '../src/utils/duel-ranks.js';
 const random = createSeededRandom(1337);
 for (const [accuracy,seconds] of [[.6,5],[.8,3.5],[.9,2.5],[.97,1.7]]) {
     const scores = [];
@@ -18,7 +18,7 @@ for (const [accuracy,seconds] of [[.6,5],[.8,3.5],[.9,2.5],[.97,1.7]]) {
                 if (random()<chance) rival += duelPoints(true,Math.min(9999,Math.round(rivalDelay(null,random)*pace)));
             }
             const attempt = { correctCount, arenaScore:200 + 100 * Math.sign(mine-rival) };
-            stats = settleRank(stats,attempt).stats;
+            stats = settleRank(stats,attempt,ranks.at(-1)).stats; // Score-only simulation with all learning goals met.
         }
         scores.push(stats.score);
     }

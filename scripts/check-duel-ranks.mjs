@@ -32,7 +32,7 @@ try {
         await button('排位賽').waitFor();
         assert.ok(await button('依段位配對').isVisible());
         assert.ok(await button('依近期答對率配對').isVisible());
-        assert.doesNotMatch(await page.locator('.duel').innerText(),/AI/);
+        assert.match(await page.locator('.duel').innerText(),/對手為 AI/);
         await page.waitForTimeout(300);
         await snap('lobby');
         await page.locator('.rank-summary').click();
@@ -64,7 +64,7 @@ try {
         await click('學期排位榜');
         await page.locator('.rank-line[aria-current]').waitFor();
         assert.ok(await page.getByText('第 4 名 / 共 6 人').isVisible());
-        assert.ok(await page.getByText('再 1 分升到 金牌 III').isVisible());
+        assert.ok(await page.getByText('再 1 分達到 金牌 III 積分門檻').isVisible());
         assert.equal(await page.getByText('更新排名').count(),0);
         assert.equal(await page.locator('.arena-career tbody tr').count(),7);
         assert.equal(await page.locator('.rank-board').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
@@ -148,7 +148,7 @@ try {
         await click('看答題回顧');
         await snap('recap');
         const first = await state();
-        assert.equal(Object.values(first.duelSeasons)[0].score,2534);
+        assert.equal(Object.values(first.duelSeasons)[0].score,2034);
         assert.equal(Object.values(first.duelSeasons)[0].shields,3);
         assert.equal(first.duelWallet.tickets,3);
         await send('up',true);
@@ -157,7 +157,7 @@ try {
         await page.locator('.rank-up.guard').waitFor();
         await page.waitForTimeout(1800);
         await snap('loss');
-        assert.equal(Object.values((await state()).duelSeasons)[0].score,2534);
+        assert.equal(Object.values((await state()).duelSeasons)[0].score,2034);
         assert.equal(Object.values((await state()).duelSeasons)[0].shields,2);
         await click('看答題回顧');
         await click('回競技場');
@@ -176,7 +176,7 @@ try {
         await click('繼續作答');
         await page.reload();
         await click('英雄競技場');
-        await page.getByText('2,528 / 3,000').waitFor();
+        await page.getByText('2,028 / 2,350').waitFor();
         const afterExit = await state();
         assert.equal(Object.values(afterExit.duelSeasons)[0].forfeits,2);
         assert.equal(Object.values(afterExit.duelSeasons)[0].shields,1);
@@ -193,7 +193,7 @@ try {
         await page.locator('.rank-up.down').waitFor();
         await page.waitForTimeout(1850);
         await snap('demotion');
-        assert.equal(Object.values((await state()).duelSeasons)[0].score,2498);
+        assert.equal(Object.values((await state()).duelSeasons)[0].score,1998);
         await send('return-to-gold',true);
         await page.locator('.rank-up.up').waitFor();
         assert.equal(Object.values((await state()).duelSeasons)[0].shields,0);

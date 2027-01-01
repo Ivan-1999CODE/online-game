@@ -34,12 +34,13 @@ function StudyPanel({status,study,w,submit,busy}) {
     const total = goals.at(-1).words;
     return <>
         <div className="shop-notes">
-            <h3 className="duel-between"><span>跨日學習</span><span className="mint">{count} / {total} 字</span></h3>
-            <div className="duel-meter"><div style={{width:(count/total*100)+'%'}}/></div>
+            <h3 className="duel-between"><span>跨日學習</span><span className="mint">{count>=total?'累積 '+count:count+' / '+total} 字</span></h3>
+            <div className="duel-meter"><div style={{width:Math.min(100,count/total*100)+'%'}}/></div>
+            {count>=total && <small className="mint">金幣目標全達成，跨日答對仍會累積到排位晉級進度。</small>}
             <p>同一單字在台北時間不同的兩天答對，就累計 1 字。每種拼法只算一次。</p>
             <small>完成單人挑戰、排位賽或休閒賽都能累計。掛機、訂正和片語不計，與出戰場次分開。</small>
         </div>
-        {count<total && <div className="shop-review">
+        {(count<total || waiting.length>0) && <div className="shop-review">
             {review.length>0 && <p>今天可複習 {review.length} 字<small lang="en">{review.slice(0,5).join(' · ')}{review.length>5?' …':''}</small></p>}
             {later.length>0 && <p>明天起可複習 {later.length} 字<small lang="en">{later.slice(0,5).join(' · ')}{later.length>5?' …':''}</small></p>}
             {!waiting.length && <small>今天先答對單字，明天再來複習。</small>}

@@ -38,7 +38,8 @@ export const moves = [
     ['暴走飯糰','海苔滑壘','白米雪崩','米粒彈射','charge','slam','ball','#ff8364','M10 2H14L23 17 20 21H4L1 17Z','M8 20V13H16V20'],
     ['背書蝸牛','螺旋波','漩渦倒帶','慢速迴旋','reel','daze','rubber','#b59cff','M2 9L8 2H16L22 9V16L17 21H6L2 16Z','M5 12L10 6H15L18 11 15 16H10L9 12 12 10'],
     ['招財蟹','夾鉗出擊','海底聚寶盆','橫行突刺','skate','cross','cut','#ff6693','M2 3L9 10 17 2 22 10 18 17 12 22 4 17 1 11Z','M6 11L9 15 17 9'],
-    ['電量兔','充電衝鋒','十萬伏特跳','電光踢','hop','launch','magic','#b2ff58','M12 1H21L14 10H21L5 23 10 14H3Z','M14 5L10 11H15']
+    ['電量兔','充電衝鋒','十萬伏特跳','電光踢','hop','launch','magic','#b2ff58','M12 1H21L14 10H21L5 23 10 14H3Z','M14 5L10 11H15'],
+    ['星羽企鵝','星羽滑翔','極夜流星雨','冰翼拍擊','skate','launch','magic','#7be9ff','M12 1L15 8L23 9L17 15L19 23L12 19L5 23L7 15L1 9L9 8Z','M7 11L12 14L17 11']
 ].map(([name, skill, ultimate, quick, stance, reaction, sound, color, path, light]) =>
     ({ name, skill, ultimate, quick, stance, reaction, sound, color, path, light }));
 

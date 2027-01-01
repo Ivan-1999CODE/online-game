@@ -1,7 +1,8 @@
 import { ARENA_DAY_MS, arenaDateKey, arenaWeekRange, isDuelWeek } from './arena-scoring.js';
 import { ranks } from './duel-ranks.js';
 import { changeCosmetic } from './duel-shop.js';
-import { seasonHeroes } from './duel-season.js';
+import {studyProgress} from './adventure.js';
+import { seasonHeroes, starHero, starName } from './duel-season.js';
 
 export const DAILY_COINS = 100;
 
@@ -9,7 +10,9 @@ const originals = ['奶蛙','香蕉貓','刀盾狗','牛來','奶蛋','邪惡小
     '咕咕嘎嘎','菲比啾比','木棍人','奶鼠','大肥魚','耄耋','蛤貓','oiioi','奶粉',
     '書寶鴞','焰尾狐','滿分兔','補丁熊','星冠龍'];
 export const firstRank = originals.length;
-export const heroes = [...originals,...ranks.map(rank=>rank.hero),...seasonHeroes.map(h=>h.name)];
+export const heroes = [...originals,...ranks.map(rank=>rank.hero)];
+for (const h of seasonHeroes) heroes[h.id]=h.name;
+heroes[starHero]=starName;
 export const firstSecret = 18;
 export const prices = { 8: 200, 6: 300, 15: 450, 13: 600, 17: 800 };
 export const shop = [8, 6, 15, 13, 17];
@@ -47,19 +50,33 @@ function unlock(w) {
     return w;
 }
 
-function study(w, at, hits) {
+function study(w, at, hits, qualifies = true) {
     const date = arenaDateKey(at);
     w.studyCorrect += hits;
+    if (!qualifies) return;
     if (!w.studyDate || date > w.studyDate) {
         w.studyDays = w.studyDate === arenaDateKey(at - ARENA_DAY_MS) ? w.studyDays + 1 : 1;
         w.studyDate = date;
     }
 }
 
+// A valid correction can complete a study day without paying another match bonus.
+export function stampWallet(data, at, engagement) {
+    const w = playerWallet({...data,engagement},at);
+    study(w, at, 0);
+    if (engagement?.adventure?.bestStreak >= 30) w.owned = add(w.owned, 19);
+    return unlock(w);
+}
+
 // Reconstruct available learning history once for pre-shard wallets. Keep old
 // heroes and tickets, without paying past milestones again on every login.
-export function playerWallet(data) {
+export function playerWallet(data, now=Date.now()) {
     const w = wallet(data.duelWallet);
+    const stars=studyProgress(data.engagement?.adventure,now).stars;
+    if (stars>=12) {
+        w.owned=add(w.owned,starHero);
+        w.seen=add(w.seen,starHero);
+    }
     if (data.duelWallet?.correct != null) return w;
     const history = Object.values(data.arenaHistory || {}).filter(a => !a.friend && a.completed && a.arenaEligible !== false
         && a.totalQuestions === a.plannedQuestions && Number.isInteger(a.correctCount) && isDuelWeek(Date.parse(a.timestamp)))
@@ -105,10 +122,10 @@ export function coinPlan(state, kind, at, {points = 0, perfect = false} = {}) {
 }
 
 // Award inside the same transaction as the completed run or answer.
-export function reward(state, kind, at, { points = 0, perfect = false, hits = 0 } = {}) {
+export function reward(state, kind, at, { points = 0, perfect = false, hits = 0, qualifies = true } = {}) {
     const w = wallet(state);
     if (kind !== 'review') {
-        study(w, at, hits);
+        study(w, at, hits, qualifies);
         // Record a played 0/10 without spending today's first-game bonus.
         if (kind === 'duel' && hits === 0) return { ...w, revision: w.revision + 1 };
         // Duel achievements are awarded together after updating the match counters.
@@ -129,7 +146,7 @@ export function reward(state, kind, at, { points = 0, perfect = false, hits = 0 
 export function rewardDuel(state, attempt, at) {
     if (attempt.arenaEligible === false) return wallet(state);
     const { arenaScore, correctCount, rivalCorrect, opponent, rematch } = attempt;
-    const w = reward(state, 'duel', at, { points: arenaScore, perfect: correctCount === 10, hits: correctCount });
+    const w = reward(state, 'duel', at, { points: arenaScore, perfect: correctCount === 10, hits: correctCount, qualifies: correctCount >= 5 });
     const week = arenaWeekRange(at).startMs;
     w.games++;
     w.correct += correctCount;

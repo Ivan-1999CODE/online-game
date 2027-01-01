@@ -23,7 +23,7 @@ try {
             const user = doc(db,'users','student-rank');
             const {duelSeasons} = (await getDoc(user)).data();
             const seasonKey = Object.keys(duelSeasons)[0];
-            const score = scenario === 'perfect' ? 2499 : 2290;
+            const score = scenario === 'perfect' ? 1999 : 1790;
             Object.assign(duelSeasons[seasonKey],{score,peak:score,streak:4});
             await updateDoc(user,{duelSeasons});
             const words = Array.from({length:10},(_,i)=>({id:'gain-'+i,word:'word'+i,chinese:'詞'+i}));

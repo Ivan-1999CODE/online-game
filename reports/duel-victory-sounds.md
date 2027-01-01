@@ -2,7 +2,7 @@
 
 在角色圖鑑試聽目前出戰的角色。即時切磋的選角畫面可直接試聽所有角色。表格中間一欄連到遊戲實際使用的 MP3，右欄時間是原檔的剪輯區間。
 
-38 段音效中有 16 段來自外部素材，公開發行與再散布授權尚未確認。另有 17 段自製合成音效、5 段使用 Windows 內建 Microsoft Hanhan Desktop 配音並後製。兩季新增的 6 段皆可用 [產生腳本](../scripts/make-season-effects.mjs) 與 FFmpeg 重建。
+39 段音效中有 16 段來自外部素材，公開發行與再散布授權尚未確認。另有 18 段自製合成音效、5 段使用 Windows 內建 Microsoft Hanhan Desktop 配音並後製。兩季新增的 6 段皆可用 [產生腳本](../scripts/make-season-effects.mjs) 與 FFmpeg 重建。
 
 | 角色 | 試聽遊戲音檔 | 來源與剪輯範圍 |
 |---|---|---|
@@ -44,6 +44,7 @@
 | 背書蝸牛 | [小氣泡](../public/audio/victory/snail.mp3) | 自製合成音效 |
 | 招財蟹 | [夾鉗](../public/audio/victory/crab.mp3) | 自製合成音效 |
 | 電量兔 | [充電](../public/audio/victory/charge.mp3) | 自製合成音效 |
+| 星羽企鵝 | [冰翼掠過](../public/audio/victory/starwing.mp3) | 自製合成音效 |
 
 ## 對戰結算
 

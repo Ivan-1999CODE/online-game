@@ -1,5 +1,6 @@
 import { trialAnswers } from './duel-trial.js';
-import { playerWallet, rewardReview } from './duel-rewards.js';
+import { recordCorrection, stampNotice } from './adventure.js';
+import { playerWallet, rewardReview, stampWallet } from './duel-rewards.js';
 import { isDuelWeek } from './arena-scoring.js';
 import { arenaNow } from './arena-session-service.js';
 import { doc, runTransaction } from 'firebase/firestore';
@@ -82,6 +83,7 @@ export const saveMistakeNotebookChange = (db, userId, change) => {
         const snapshot = await transaction.get(userRef);
         if (!snapshot.exists()) throw new Error('找不到學習資料，請重新登入後再試。');
         const data = snapshot.data();
+        let reward;
         const updates = getMistakeNotebookUpdates(data, change);
         if (updates && change.type === 'practice-answer' && isDuelWeek(arenaNow())) {
             const answer = change.result.answers[0];
@@ -94,8 +96,16 @@ export const saveMistakeNotebookChange = (db, userId, change) => {
                 updates.duelWallet = rewardReview(playerWallet(data), arenaNow(), corrected, change.result.finishedReview);
             }
         }
+        if (updates && change.type === 'practice-answer' && change.result.answers[0].isCorrect) {
+            const now = arenaNow();
+            updates.engagement = recordCorrection(data,now,change.result.answers[0].id,true);
+            if (updates.engagement.adventure?.totalDays > (data.engagement?.adventure?.totalDays || 0)) {
+                reward = stampNotice(updates.engagement,now);
+                if (isDuelWeek(now)) updates.duelWallet = stampWallet({...data,...updates},now,updates.engagement);
+            }
+        }
         if (updates) transaction.update(userRef, updates);
-        if (change.includeWallet) return { mistakeStats: updates?.mistakeStats || data.mistakeStats || {},
+        if (change.includeWallet) return { reward, engagement:updates?.engagement || data.engagement, mistakeStats: updates?.mistakeStats || data.mistakeStats || {},
             duelWallet: updates?.duelWallet || data.duelWallet };
         return updates?.mistakeStats || data.mistakeStats || {};
     });

@@ -1,0 +1,58 @@
+.study-chest {
+    margin: 38px auto 12px;
+    position: relative;
+    width: 68px;
+    height: 34px;
+    border: 4px solid #3b2042;
+    background: linear-gradient(90deg,#f5b535 10%,#a13925 10% 90%,#f5b535 90%);
+    box-shadow: inset 0 -5px #722336, 0 4px #a2785555;
+    color: #fff7ae;
+    line-height: 22px;
+    text-shadow: 0 2px #411641;
+}
+.study-chest i {
+    position:absolute;
+    bottom:100%;
+    left:-4px;
+    width:68px;
+    height:21px;
+    background:linear-gradient(#ffdc63 28%,#ce5620 28%);
+    border:4px solid #3b2042;
+    transform:translateY(-10px) rotate(-6deg);
+    box-shadow:0 6px 9px #ffcc24;
+}
+.unread-fact {fill:#ffde4f66; filter:drop-shadow(0 0 4px #ffcd4c)}
+.duel-banner.rank-border > span:first-child { position:relative }
+.duel-banner.rank-border > .star-frame:first-child {
+    height:54px;
+    border:3px double #ffe68b;
+    box-shadow:0 0 6px #ffbe4877,inset 0 0 8px #f6a73566;
+    border-radius:10px;
+}
+.duel-banner .star-medal {
+    position:absolute; bottom:-4px; right:-4px;
+    font: bold 13px/18px sans-serif;
+    color:#522365; background:#ffda5e;
+    border:2px solid #fff6ab; border-radius:50%; width:22px;
+    text-align:center; box-shadow:1px 2px #3c194d;
+}
+.star-orbit::after {
+    content:''; position:absolute; top:0; left:0;
+    width:6px; height:6px;
+    background:white; box-shadow:0 0 5px 2px #ffd348;
+    pointer-events:none;
+}
+@media (prefers-reduced-motion:no-preference) {
+    .star-orbit::after { animation:star-trail 3s linear infinite }
+    .study-chest i { animation:prize-open .6s ease-out both }
+}
+@keyframes star-trail {
+    0%,100% { transform:translate(-4px,-4px) }
+    26% { transform:translate(52px,-4px) }
+    50% { transform:translate(52px,46px) }
+    76% { transform:translate(-4px,46px) }
+}
+@keyframes prize-open {
+    0%,35% { transform:none; box-shadow:none }
+    70% { transform:translateY(-16px) rotate(-10deg) }
+}

@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
+import './components/study-rewards.css';
+import TriviaCardDialog from './components/TriviaPack.jsx';
 import {
     Sword, Shield, Scroll, Skull, Coins, Heart, Star, ChevronLeft, ChevronRight,
     Volume2, Map as MapIcon, RefreshCw, XCircle, CheckCircle,
     HelpCircle, Backpack, Gem, Flame, Skull as SkullIcon, Book, User,
     List, Grid, ArrowLeft, Lightbulb, MessageCircle, Clock, Award, ShieldCheck, Home, Lock, LogOut, Headphones, CalendarDays, Search
 } from 'lucide-react';
-import { collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, FieldPath, runTransaction } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, getDoc, updateDoc, runTransaction } from 'firebase/firestore';
 import { signInWithPopup, browserPopupRedirectResolver, onAuthStateChanged, signOut } from 'firebase/auth';
 import { db, auth, googleProvider } from './config/firebase';
 import { speakText, playSound, shuffleArray, playMusic, stopMusic, setMute, getMuteStatus, setVolume, unlockAudio, getTtsPilotVoice, setTtsPilotVoice } from './utils/audio';
@@ -17,15 +19,20 @@ import { saveMistakeNotebookChange, getMistakeNotebookUpdates } from './utils/mi
 const MistakeNotebookPreview = import.meta.env.DEV
     ? React.lazy(() => import('./components/MistakeNotebookPreview.jsx')) : null;
 import DuelArena, { DuelProgress, useDuelPool } from './components/DuelArena.jsx';
+import { RankTransition } from './components/DuelRanks.jsx';
+import { rankPractice } from './utils/duel-questions.js';
+import { studyWords } from './utils/duel-study.js';
 import { DuelBanner } from './components/DuelHeroes.jsx';
 import { isDuelWeek } from './utils/arena-scoring.js';
-import ArenaScoreSummary from './components/ArenaScoreSummary.jsx';
+import { achievementTickets, applyColorChanges, collectionCounts, GOLD_TOTAL, goldBadges } from './utils/trivia-deck.js';
+import { resolveTrivia } from './utils/trivia-store.js';
+import { activeStreak, bookUpgrade, claimCard, hasReadToday, markRead, onlineUpdate, toggleTriviaFavorite, soloQualifies,
+    ADVENTURE_MILESTONES, choiceMilestones, studyProgress, starGoals, repeatDays, stampNotice,
+    streakGoals, todayCard, weeklyGoals, weeklyHint, weeklyLearning, weeklyTickets } from './utils/adventure.js';
 import LoadingScreen from './components/LoadingScreen.jsx';
 import { createSingleFlight, observeAuthStartup, getLoginBrowser, getLoginErrorMessage, getDataLoadErrorMessage, LOGIN_STAGES } from './utils/startup';
-import { assertArenaLoginStateUnchanged } from './utils/arena-login-state';
 import { shouldTouchStudentActivity } from './utils/student-online-days.js';
 import { createSessionId } from './utils/session-id';
-const ArenaScoringPreview = React.lazy(() => import('./components/ArenaScoringPreview.jsx'));
 import { TRIVIA_CARDS, TRIVIA_CATEGORIES, TRIVIA_GROUPS, TRIVIA_LEGACY_ID_MAP, TRIVIA_SOURCES } from './constants/triviaData';
 import { createBattleQuestionSet } from './utils/battle-questions.js';
 import { getBattleTimerSnapshot } from './utils/battle-timer';
@@ -39,30 +46,7 @@ import {
     normalizePhraseProgress,
     selectSmartPhrases
 } from './utils/phrase-library';
-import {
-    ARENA_TIER_ACTIVATION_WEEK_START,
-    ARENA_TIERS,
-    getArenaTier,
-    normalizeArenaTierProgress,
-    settleArenaTier,
-    applyArenaInactivity
-} from './utils/arena-tiers';
-import {
-    assignWeeklyArenaGroup,
-    ensureWeeklyArenaGroupSimulation,
-    fetchWeeklyArenaGroup
-} from './utils/arena-group-service';
-import {
-    buildSharedArenaEntries,
-    getSharedArenaStanding,
-    sortArenaLeaderboard
-} from './utils/arena-leaderboard';
-import {
-    fillArenaGroupForDisplay,
-    maskArenaName as maskStudentName
-} from './utils/arena-simulations';
-import { isArenaV2Week, getArenaWeeklyScoringVersion, getArenaScoringRuleLabel, getArenaRoundScore, getArenaWeeklyStats, getArenaHistory, arenaWeekRange } from './utils/arena-scoring';
-import { arenaNow, synchronizeArenaSession, saveArenaAttempt, publishArenaSummary, touchArenaActivity, saveLearningUpdates } from './utils/arena-session-service';
+import { arenaNow, synchronizeArenaSession, saveArenaAttempt, touchArenaActivity, saveLearningUpdates } from './utils/arena-session-service';
 
 // --- Pixel Art SVGs ---
 const PixelArt = {
@@ -596,6 +580,7 @@ const RPGBorder = ({ children, className = "", style = {} }) => (
 const RPGButton = ({ children, onClick, color = "primary", className = "", disabled = false, active = false, silent = false, type = "button", ...buttonProps }) => {
     const colors = {
         primary: "bg-rpg-primary text-white hover:bg-red-600 shadow-pixel active:shadow-pixel-pressed",
+        blue: "bg-blue-700 text-white hover:bg-blue-600 shadow-pixel active:shadow-pixel-pressed",
         secondary: "bg-rpg-secondary text-white hover:bg-cyan-600 shadow-pixel active:shadow-pixel-pressed",
         accent: "bg-rpg-accent text-black hover:bg-yellow-500 shadow-pixel active:shadow-pixel-pressed",
         neutral: "bg-gray-300 text-black hover:bg-gray-400 shadow-pixel active:shadow-pixel-pressed",
@@ -689,15 +674,15 @@ export const LoginScreen = ({ onRetry, errorMessage, canRetry }) => {
     return (
         <div className="flex h-full flex-col overflow-y-auto bg-rpg-bg p-4 text-center">
             <div className="my-auto flex w-full shrink-0 flex-col items-center">
-                <div className="mb-4 relative shrink-0">
+                <div className="mb-6 relative shrink-0">
                     <Sword size={80} className="text-rpg-primary relative z-10" />
                 </div>
-                <h1 className="font-pixel text-4xl text-rpg-accent mb-2 text-shadow tracking-widest">ENGLISH<br />HERO</h1>
-                <p className="font-retro text-gray-300 mb-4 tracking-widest">PRESS START</p>
+                <h1 className="font-pixel text-4xl text-rpg-accent mb-10 leading-snug text-shadow tracking-widest">ENGLISH<br />HERO</h1>
+                <p className="font-retro text-gray-300 mb-3 tracking-widest">PRESS START</p>
 
                 {canRetry && <p className="text-sm text-green-300">Google 帳號已登入</p>}
                 {!canRetry && !inAppBrowser && (
-                    <RPGButton onClick={handleGoogleLogin} disabled={submitting} color="primary" className="w-full max-w-xs py-3 text-lg shrink-0">
+                    <RPGButton onClick={handleGoogleLogin} disabled={submitting} color="primary" className="w-full max-w-[274px] py-3 text-lg shrink-0">
                         {submitting ? '等待 Google 登入…' : 'GOOGLE LOGIN'}
                     </RPGButton>
                 )}
@@ -843,462 +828,11 @@ const AchievementGuide = ({ onClose }) => (
 const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const ARENA_RIVAL_LIMIT = 7;
-const ARENA_RETAINED_REAL_LIMIT = 5;
-const ARENA_RESULT_VERSION = 1;
-const ARENA_RANK_REWARD_COUNTS = { 1: 2, 2: 1, 3: 1 };
-const ADVENTURE_MILESTONES = [3, 7, 14, 30, 60, 100, 150, 200, 365];
 const CORRECT_WORD_MILESTONES = [50, 150, 500, 1000, 2000, 3000];
 const LEGACY_WORD_MILESTONES = [50, 100, 250, 500, 1000];
 const CHECK_IN_GRADES = ['B', 'A', 'S'];
 
-const getArenaTierStyle = tierId => {
-    const tier = getArenaTier(tierId);
-    return {
-        '--arena-primary': tier.colors.primary,
-        '--arena-secondary': tier.colors.secondary,
-        '--arena-glow': tier.colors.glow
-    };
-};
-
-const ArenaTierEmblem = ({ tier: tierId }) => {
-    const tier = getArenaTier(tierId);
-    const tierIndex = ARENA_TIERS.findIndex(item => item.id === tier.id);
-    const isMetalTier = ['bronze', 'silver', 'gold', 'platinum'].includes(tier.id);
-    const rankMarks = Math.max(1, Math.min(4, tierIndex - 2));
-
-    return (
-        <span className="arena-tier-emblem" data-tier-emblem={tier.id}>
-            <svg viewBox="0 0 72 80" role="presentation" focusable="false">
-                {tier.id === 'warlord' && (
-                    <>
-                        <path className="arena-emblem-wing" d="M16 27 3 20l6 14-7 5 17 5M56 27l13-7-6 14 7 5-17 5" />
-                        <path className="arena-emblem-crown" d="m20 18 5-12 11 9L47 6l5 12-6 6H26Z" />
-                    </>
-                )}
-                {tier.id === 'diamond' ? (
-                    <>
-                        <path className="arena-emblem-diamond" d="m36 3 27 21-9 38-18 15-18-15-9-38Z" />
-                        <path className="arena-emblem-diamond-inner" d="m36 10 17 17-6 29-11 12-11-12-6-29Z" />
-                        <path className="arena-emblem-facet" d="m19 27 17 9 17-9M25 56l11-20 11 20M36 10v26" />
-                    </>
-                ) : (
-                    <>
-                        <path className="arena-emblem-shadow" d="M36 3 62 14v25c0 18-11 30-26 38C21 69 10 57 10 39V14Z" />
-                        <path className="arena-emblem-shield" d="M36 6 58 16v22c0 15-9 26-22 34-13-8-22-19-22-34V16Z" />
-                        <path className="arena-emblem-inner" d="M36 13 51 20v17c0 11-6 20-15 27-9-7-15-16-15-27V20Z" />
-                    </>
-                )}
-
-                {tier.id === 'unranked' && (
-                    <path className="arena-emblem-unranked" d="M27 28c1-7 16-8 18 0 2 8-9 8-9 15M36 51v2" />
-                )}
-                {tier.id === 'wood' && (
-                    <>
-                        <path className="arena-emblem-detail" d="M27 18c8 7-4 12 4 19s-3 14 3 24M44 18c-7 6 2 11-4 17s2 12-2 24" />
-                        <path className="arena-emblem-detail" d="M23 31h8M41 45h8" />
-                    </>
-                )}
-                {tier.id === 'stone' && (
-                    <>
-                        <path className="arena-emblem-detail" d="m22 22 14 13 15-12M36 35l-7 26M36 35l8 25M22 43l7 18M51 42l-7 18" />
-                        <circle className="arena-emblem-rivet" cx="36" cy="35" r="3" />
-                    </>
-                )}
-                {isMetalTier && (
-                    <>
-                        <path className="arena-emblem-blade" d="m27 47 18-22 3-5-5 3-19 21Z" />
-                        <path className="arena-emblem-blade" d="m45 47-18-22-3-5 5 3 19 21Z" />
-                        <path className="arena-emblem-detail" d="M24 48h24" />
-                        {Array.from({ length: rankMarks }, (_, index) => (
-                            <path
-                                key={index}
-                                className="arena-emblem-rank-mark"
-                                d={`m${30 + (index * 4)} 57 1.7 3.4 3.8.6-2.7 2.7.6 3.8-3.4-1.8-3.4 1.8.6-3.8-2.7-2.7 3.8-.6Z`}
-                            />
-                        ))}
-                    </>
-                )}
-                {tier.id === 'warlord' && (
-                    <>
-                        <path className="arena-emblem-blade" d="m24 53 23-31 4-4-2 6-21 32Z" />
-                        <path className="arena-emblem-blade" d="m48 53-23-31-4-4 2 6 21 32Z" />
-                        <path className="arena-emblem-flame" d="M36 24c9 9 9 17 0 25-9-8-9-16 0-25Zm0 8c-3 4-3 7 0 10 3-3 3-6 0-10Z" />
-                    </>
-                )}
-                <path className="arena-emblem-highlight" d="M23 20 36 14" />
-            </svg>
-            <span className="arena-tier-emblem-glyph">{tier.badge}</span>
-        </span>
-    );
-};
-
-const ArenaTierBadge = ({ tier: tierId, size = 'md', showLabel = true, className = '' }) => {
-    const tier = getArenaTier(tierId);
-    return (
-        <span
-            className={`arena-tier-badge arena-tier-badge-${size} ${className}`}
-            data-arena-frame={tier.frame}
-            style={getArenaTierStyle(tier.id)}
-            aria-label={`競技場階級：${tier.shortLabel}`}
-        >
-            <span className="arena-tier-badge-mark" aria-hidden="true">
-                <ArenaTierEmblem tier={tier.id} />
-            </span>
-            {showLabel && <span className="arena-tier-badge-label">{tier.shortLabel}</span>}
-        </span>
-    );
-};
-
-const ArenaTierGuide = ({ currentTierId, v2 = isArenaV2Week(arenaWeekRange(arenaNow()).startMs) }) => {
-    const [isOpen, setIsOpen] = useState(false);
-    const currentTier = getArenaTier(currentTierId);
-    const formalTiers = ARENA_TIERS.filter(tier => tier.id !== 'unranked');
-    const currentFormalIndex = formalTiers.findIndex(tier => tier.id === currentTier.id);
-    const nextTier = currentFormalIndex >= 0 && currentFormalIndex < formalTiers.length - 1
-        ? formalTiers[currentFormalIndex + 1]
-        : null;
-    const summary = currentTier.id === 'unranked'
-        ? '完成一週競技，結算後從木牌開始'
-        : nextTier
-            ? `目前 ${currentTier.shortLabel} · 下一階 ${nextTier.shortLabel}`
-            : '你已抵達最高排位：戰神';
-
-    return (
-        <section className={`arena-tier-guide ${isOpen ? 'is-open' : ''}`}>
-            <button
-                type="button"
-                onClick={() => setIsOpen(open => !open)}
-                className="arena-tier-guide-toggle"
-                aria-expanded={isOpen}
-                aria-controls="arena-tier-guide-content"
-            >
-                <span className="arena-tier-guide-icon" aria-hidden="true"><HelpCircle size={17} /></span>
-                <span className="min-w-0 flex-1 text-left">
-                    <span className="block font-pixel text-[10px] text-yellow-200">排位指南</span>
-                    <span className="block font-retro text-[11px] text-gray-300 mt-1 truncate">{summary}</span>
-                </span>
-                <span className="font-retro text-[10px] text-cyan-200">{isOpen ? '收起' : '查看全部'}</span>
-                <ChevronRight size={16} className={`arena-tier-guide-chevron ${isOpen ? 'is-open' : ''}`} aria-hidden="true" />
-            </button>
-
-            {isOpen && (
-                <div id="arena-tier-guide-content" className="arena-tier-guide-content">
-                    <div className="flex items-end justify-between gap-3 mb-3">
-                        <div>
-                            <h3 className="font-pixel text-[10px] text-yellow-200">全部排位</h3>
-                            <p className="font-retro text-[10px] text-gray-400 mt-1">由低到高，共 8 個正式排位</p>
-                        </div>
-                        <span className="font-retro text-[9px] text-gray-500">每週最多升一階</span>
-                    </div>
-
-                    <ol className="arena-tier-ladder" aria-label="每週聯賽階級由低到高">
-                        {formalTiers.map((tier, index) => {
-                            const isCurrent = tier.id === currentTier.id;
-                            const isReached = currentFormalIndex >= index;
-                            return (
-                                <li
-                                    key={tier.id}
-                                    className={`arena-tier-ladder-item ${isCurrent ? 'is-current' : ''} ${isReached ? 'is-reached' : ''}`}
-                                    data-arena-frame={tier.frame}
-                                    style={getArenaTierStyle(tier.id)}
-                                    aria-current={isCurrent ? 'step' : undefined}
-                                >
-                                    <span className="font-pixel text-[8px] text-gray-500">{index + 1}</span>
-                                    <ArenaTierBadge tier={tier.id} size="sm" showLabel={false} />
-                                    <span className="font-retro text-[11px] arena-tier-text">{tier.shortLabel}</span>
-                                    {isCurrent && <span className="arena-tier-current-label">目前</span>}
-                                </li>
-                            );
-                        })}
-                    </ol>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-4">
-                        <div className="arena-tier-rule-card is-promote">
-                            <div className="font-pixel text-[10px]">↑ 升一階</div>
-                            <div className="font-retro text-xs mt-2">每週小隊第 1～2 名{v2 && '，且達到分數與參賽天數門檻'}</div>
-                        </div>
-                        <div className="arena-tier-rule-card is-hold">
-                            <div className="font-pixel text-[10px]">— 維持</div>
-                            <div className="font-retro text-xs mt-2">每週小隊第 3～6 名</div>
-                        </div>
-                        <div className="arena-tier-rule-card is-demote">
-                            <div className="font-pixel text-[10px]">↓ 降一階</div>
-                            <div className="font-retro text-xs mt-2">每週小隊第 7～8 名</div>
-                        </div>
-                    </div>
-
-                    <div className="arena-tier-guide-notes font-retro text-[11px] text-gray-300">
-                        <p><span className="text-yellow-200">首次定級：</span>一週內{isDuelWeek(arenaNow()) ? '單人通關或完成至少 1 場有效對戰' : v2 ? '成功通關至少一場挑戰' : '完成至少一場挑戰'}，週結算後成為木牌。</p>
-                        <p><span className="text-cyan-200">{v2 ? '未登入降階：' : '未參賽保護：'}</span>{v2 ? '連續 7 天未登入降一階；持續未登入每滿 7 天再降一階。同一缺席區間的排名降階會抵扣一次。' : '第一週未參賽會保留排位；連續第二週起，每週降一階。'}</p>
-                        <p><span className="text-purple-200">上下限：</span>木牌不會再降，戰神也不會再升；歷史最高排位不會因降階而消失。</p>
-                    </div>
-                </div>
-            )}
-        </section>
-    );
-};
-
-const getArenaTierOutcomeText = data => {
-    if (!data?.tierOutcome) return null;
-    const before = getArenaTier(data.tierBefore);
-    const after = getArenaTier(data.tierAfter);
-    switch (data.tierOutcome) {
-        case 'placement':
-            return { title: `首次定級：${after.label}`, detail: '歡迎加入每週聯賽！' };
-        case 'promoted':
-            return { title: `${before.label} → ${after.label}`, detail: '成功升階！' };
-        case 'demoted':
-        case 'inactive-demoted':
-            return { title: `${before.label} → ${after.label}`, detail: '下週再戰！' };
-        case 'inactive-hold':
-            return { title: `維持 ${after.label}`, detail: '本週未參賽，階級暫時保留。' };
-        case 'requirements-not-met':
-            return { title: `維持 ${after.label}`, detail: '尚未達到晉級分數或參賽天數，或本週已因未登入降階。' };
-        case 'unranked':
-            return { title: '尚未定級', detail: '完成一週競技即可取得第一面牌位。' };
-        default:
-            return { title: `維持 ${after.label}`, detail: '本週階級維持不變。' };
-    }
-};
-
-const ArenaTierResult = ({ data, className = '' }) => {
-    const outcome = getArenaTierOutcomeText(data);
-    if (!outcome) return null;
-    return (
-        <div
-            className={`arena-tier-result ${className}`}
-            data-arena-frame={getArenaTier(data.tierAfter).frame}
-            style={getArenaTierStyle(data.tierAfter)}
-        >
-            <ArenaTierBadge tier={data.tierAfter} size="sm" showLabel={false} />
-            <div className="min-w-0 text-left">
-                <div className="font-pixel text-[10px] arena-tier-text">{outcome.title}</div>
-                <div className="font-retro text-xs text-gray-300 mt-1">{outcome.detail}</div>
-            </div>
-        </div>
-    );
-};
-
-const ArenaTierPreviewLab = () => {
-    const previewParams = new URLSearchParams(window.location.search);
-    const requestedTier = previewParams.get('tier');
-    const initialTier = ARENA_TIERS.some(tier => tier.id === requestedTier)
-        ? requestedTier
-        : 'gold';
-    const [selectedTierId, setSelectedTierId] = useState(initialTier);
-    const selectedTier = getArenaTier(selectedTierId);
-    const selectedTierIndex = ARENA_TIERS.findIndex(tier => tier.id === selectedTierId);
-    const previousTier = ARENA_TIERS[Math.max(0, selectedTierIndex - 1)];
-    const resultPreview = selectedTierId === 'unranked'
-        ? {
-            tierBefore: 'unranked',
-            tierAfter: 'unranked',
-            tierOutcome: 'unranked'
-        }
-        : {
-            tierBefore: previousTier.id,
-            tierAfter: selectedTierId,
-            tierOutcome: selectedTierId === 'wood' ? 'placement' : 'promoted'
-        };
-
-    const selectTier = tierId => {
-        setSelectedTierId(tierId);
-        const nextUrl = new URL(window.location.href);
-        nextUrl.searchParams.set('tier', tierId);
-        window.history.replaceState({}, '', nextUrl);
-    };
-
-    return (
-        <div className="arena-preview-lab min-h-screen text-white p-3 sm:p-6">
-            <div className="max-w-5xl mx-auto">
-                <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                    <div>
-                        <div className="font-pixel text-[10px] text-rpg-primary mb-2">ARENA VISUAL TEST</div>
-                        <h1 className="font-display text-2xl sm:text-3xl text-yellow-300">英雄競技場 · 牌位畫面測試室</h1>
-                        <p className="font-retro text-sm text-gray-300 mt-2">
-                            只顯示測試資料，不登入、不讀取也不寫入學生資料。
-                        </p>
-                    </div>
-                    <a
-                        href="/"
-                        className="self-start sm:self-auto border-2 border-gray-500 bg-gray-900 px-3 py-2 font-pixel text-[9px] hover:border-white"
-                    >
-                        返回登入頁
-                    </a>
-                </header>
-
-                <section className="bg-black/35 border-2 border-gray-700 p-3 mb-4">
-                    <div className="font-pixel text-[9px] text-gray-400 mb-3">選擇要測試的牌位</div>
-                    <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2">
-                        {ARENA_TIERS.map(tier => (
-                            <button
-                                key={tier.id}
-                                type="button"
-                                aria-pressed={tier.id === selectedTierId}
-                                onClick={() => selectTier(tier.id)}
-                                className={`arena-preview-tier-button ${tier.id === selectedTierId ? 'is-active' : ''}`}
-                                style={getArenaTierStyle(tier.id)}
-                            >
-                                <ArenaTierBadge tier={tier.id} size="sm" />
-                            </button>
-                        ))}
-                    </div>
-                </section>
-
-                <div
-                    className="arena-tier-shell overflow-hidden"
-                    data-arena-frame={selectedTier.frame}
-                    data-preview-tier={selectedTier.id}
-                    style={getArenaTierStyle(selectedTier.id)}
-                >
-                    <div className="arena-tier-header flex items-center justify-between gap-2 border-b-4 p-3">
-                        <div className="min-w-0">
-                            <div className="font-pixel text-[9px] text-gray-400">WEEKLY REPORT</div>
-                            <div className="font-display text-xl truncate">每週戰報</div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                            <ArenaTierBadge tier={selectedTier.id} size="sm" />
-                            <button type="button" aria-label="測試日曆按鈕" className="weekly-report-calendar-button p-2">
-                                <CalendarDays size={18} />
-                            </button>
-                            <button type="button" aria-label="測試登出按鈕" className="border-2 border-gray-500 bg-black/40 p-2">
-                                <LogOut size={18} />
-                            </button>
-                        </div>
-                    </div>
-
-                    <div className="p-3 sm:px-5 sm:pt-5">
-                        <ArenaTierGuide currentTierId={selectedTier.id} />
-                    </div>
-
-                    <div className="px-3 pb-3 sm:px-5 sm:pb-5 grid lg:grid-cols-2 gap-4">
-                        <div className="space-y-4">
-                            <section className="arena-tier-feature border-2 p-4">
-                                <div className="font-pixel text-[9px] text-gray-400">本週階級</div>
-                                <div className="flex items-center gap-3 mt-3">
-                                    <ArenaTierBadge tier={selectedTier.id} size="lg" showLabel={false} />
-                                    <div>
-                                        <div className="arena-tier-text font-display text-2xl">{selectedTier.shortLabel}</div>
-                                        <div className="font-retro text-sm text-gray-300 mt-1">本週累積 8,640 分</div>
-                                    </div>
-                                </div>
-                            </section>
-
-                            <section>
-                                <div className="font-pixel text-[9px] text-gray-400 mb-2">地圖右上角入口</div>
-                                <div
-                                    className="arena-tier-record-card p-3 flex items-center gap-3"
-                                    data-arena-frame={selectedTier.frame}
-                                    style={getArenaTierStyle(selectedTier.id)}
-                                >
-                                    <ArenaTierBadge tier={selectedTier.id} size="sm" showLabel={false} />
-                                    <div className="min-w-0">
-                                        <div className="font-pixel text-[9px] text-white">每週戰報</div>
-                                        <div className="arena-tier-text font-retro text-xs mt-1">本週 {selectedTier.shortLabel}</div>
-                                    </div>
-                                </div>
-                            </section>
-
-                            <section>
-                                <div className="font-pixel text-[9px] text-gray-400 mb-2">週結算</div>
-                                <ArenaTierResult data={resultPreview} />
-                            </section>
-
-                            <section>
-                                <div className="font-pixel text-[9px] text-gray-400 mb-2">我的冒險旅程</div>
-                                <div
-                                    className="arena-tier-record-card p-3 flex items-center gap-3"
-                                    data-arena-frame={selectedTier.frame}
-                                    style={getArenaTierStyle(selectedTier.id)}
-                                >
-                                    <ArenaTierBadge tier={selectedTier.id} size="lg" showLabel={false} />
-                                    <div className="min-w-0">
-                                        <div className="font-pixel text-[9px] text-gray-400">HIGHEST ARENA TIER</div>
-                                        <div className="arena-tier-text font-pixel text-xs mt-2">
-                                            歷史最高排位 · {selectedTier.shortLabel}
-                                        </div>
-                                        <div className="font-retro text-xs text-gray-300 mt-1">
-                                            {selectedTier.id === 'unranked' ? '完成一週競技後即可定級' : '首次達成：2026/08/10'}
-                                        </div>
-                                    </div>
-                                </div>
-                            </section>
-                        </div>
-
-                        <section className="arena-tier-panel border-2 bg-black/25">
-                            <div className="p-3 border-b border-white/15">
-                                <div className="font-pixel text-[9px] text-gray-400">英雄競技場排行榜</div>
-                                <div className="font-retro text-sm mt-2">同階級 8 人小組 · 測試資料</div>
-                            </div>
-                            {[
-                                { rank: 1, name: '火○小宇', score: 10280 },
-                                { rank: 2, name: '陳○鍾', score: 8640, me: true },
-                                { rank: 3, name: '暴○布丁', score: 7320 },
-                                { rank: 4, name: '小○勇者', score: 5980 }
-                            ].map(player => (
-                                <div
-                                    key={player.rank}
-                                    className={`grid grid-cols-[2rem_1fr_auto] items-center gap-2 px-3 py-3 border-b border-white/10 ${player.me ? 'arena-tier-self' : ''}`}
-                                >
-                                    <div className="font-pixel text-xs text-center">{player.rank}</div>
-                                    <div className="min-w-0 flex items-center gap-2">
-                                        {player.me && <ArenaTierBadge tier={selectedTier.id} size="sm" showLabel={false} />}
-                                        <span className="font-retro text-sm truncate">
-                                            {player.name}{player.me ? ` · 你 · ${selectedTier.shortLabel}` : ''}
-                                        </span>
-                                    </div>
-                                    <div className="font-pixel text-[9px] text-yellow-300">{player.score.toLocaleString()}</div>
-                                </div>
-                            ))}
-                            <div className="p-3 font-retro text-xs text-gray-400">
-                                自己的列會套用目前牌位顏色；其他玩家保持中性，避免排行榜太花。
-                            </div>
-                        </section>
-                    </div>
-                </div>
-
-                <section className="mt-5">
-                    <div className="font-pixel text-[9px] text-gray-400 mb-3">九種牌位快速比較</div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                        {ARENA_TIERS.map(tier => (
-                            <div
-                                key={tier.id}
-                                className="arena-tier-record-card p-3 min-h-[5.5rem] flex items-center justify-center"
-                                data-arena-frame={tier.frame}
-                                style={getArenaTierStyle(tier.id)}
-                            >
-                                <ArenaTierBadge tier={tier.id} />
-                            </div>
-                        ))}
-                    </div>
-                </section>
-            </div>
-        </div>
-    );
-};
-
-const SIMULATED_ARENA_NAMES = [
-    '功課失蹤中', '暴走布丁', '鯊魚吃泡麵', '今天不想睡', '火箭小宇',
-    '冰龍隊長', '閃電皮蛋', '傳說小蝦米', '奶茶半糖', '作業等等我',
-    '隔壁小恐龍', '會飛的地瓜', '鉛筆不見了', '睡過頭勇者', '章魚燒隊長',
-    '泡麵加顆蛋', '月亮追著我', '小熊不冬眠', '企鵝跑超快', '香蕉魔法師',
-    'MangoBoss', 'SleepyKevin', 'DinoLeo', 'AmyGoGo', 'CocoCat',
-    'HappyJason', 'RocketMia', 'SuperAndy', 'TinyTiger', 'PandaEmma',
-    'Leo_777', 'Kevin哈哈', '小宇超強', '安安出發', '樂樂衝第一',
-    '阿哲等等我', '米米愛冒險', '小晴放大招', '宇宙小涵', '辰辰不認輸',
-    '草莓騎士', '巧克力忍者', '雞塊守門員', '飛天小饅頭', '雲朵收藏家',
-    '貓咪開坦克', '恐龍寫功課', '飯糰大魔王', '週末才上線', '猜猜我是誰'
-];
-const SIMULATED_PERSONAS = [
-    { id: 'steady', scoreRange: [450, 1200], sessions: [1, 2], weights: [0.12, 0.13, 0.14, 0.14, 0.15, 0.16, 0.16] },
-    { id: 'diligent', scoreRange: [800, 1800], sessions: [1, 2], weights: [0.14, 0.15, 0.16, 0.16, 0.16, 0.12, 0.11] },
-    { id: 'casual', scoreRange: [300, 900], sessions: [1, 1], weights: [0, 0.18, 0, 0.22, 0.16, 0, 0.44] },
-    { id: 'weekend', scoreRange: [600, 1500], sessions: [1, 3], weights: [0, 0, 0.08, 0.09, 0.15, 0.33, 0.35] },
-    { id: 'burst', scoreRange: [900, 2000], sessions: [2, 3], weights: [0, 0, 0.35, 0, 0.1, 0, 0.55] }
-];
-
-const getTaipeiDateKey = (value = Date.now()) => {
+const getTaipeiDateKey = (value = arenaNow()) => {
     const date = new Date(value);
     return new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'
@@ -1422,26 +956,6 @@ const buildTrackerFromDates = (dates = []) => {
     };
 };
 
-const addTrackerDay = (tracker = {}, dateKey = getTaipeiDateKey()) => {
-    const priorDates = tracker.dates || [];
-    const wasKnown = priorDates.includes(dateKey);
-    const dates = [...new Set([...priorDates, dateKey])].sort();
-    if (tracker.lastDate === dateKey) return { ...tracker, dates, changed: false };
-    const gap = getDateKeyGap(tracker.lastDate, dateKey);
-    const currentStreak = gap === 1 ? (tracker.currentStreak || 0) + 1 : 1;
-    return {
-        ...tracker,
-        totalDays: Math.max(Number(tracker.totalDays) || 0, priorDates.length) + (wasKnown ? 0 : 1),
-        currentStreak,
-        bestStreak: Math.max(Number(tracker.bestStreak) || 0, currentStreak),
-        lastDate: dateKey,
-        dates,
-        changed: true
-    };
-};
-
-const stripTrackerFlag = ({ changed, ...tracker }) => tracker;
-
 const countUniqueSLevels = (records = {}) => Object.values(records).filter(record => {
     if (!record || typeof record !== 'object') return false;
     if (record.bestGrade === 'S' || record.rank === 'S' || (Number(record.sCount) || 0) > 0) return true;
@@ -1459,7 +973,7 @@ const getAchievementStats = (userData = {}) => ({
     adventure: Number(userData?.engagement?.adventure?.totalDays) || 0,
     sRanks: countUniqueSLevels(userData?.levelRecords || {}),
     words: new Set(userData?.correctWordIds || []).size,
-    trivia: Object.keys(userData?.triviaCollection || {}).length
+    trivia: collectionCounts(userData?.triviaCollection).total
 });
 
 const getCorrectWordKey = (log = {}) => {
@@ -1483,14 +997,15 @@ const getAchievementTriviaRewards = (data = {}) => {
     ACHIEVEMENT_SECTIONS.forEach(section => {
         section.milestones.forEach(milestone => {
             const key = getAchievementRewardKey(section.id, milestone);
-            if (stats[section.id] >= milestone && !claims[key]) {
-                rewards.push({
+            if (stats[section.id] >= milestone) {
+                rewards.push(...achievementTickets({
                     key,
                     label: `抽取「${section.title} ${milestone} ${section.unit}」獎勵`,
-                    sourceLabel: `達成成就：${section.title} ${milestone} ${section.unit}`,
+                    sourceLabel: section.id==='adventure' && milestone===365 ? '累積冒險 365 天 · 週年紀念卡' : `達成成就：${section.title} ${milestone} ${section.unit}`,
                     isSpecial: section.special.includes(milestone),
+                    choice: section.id==='adventure' && choiceMilestones.includes(milestone),
                     rewardType: 'achievement'
-                });
+                },claims));
             }
         });
     });
@@ -1673,32 +1188,6 @@ const getPracticeWeeklyStats = (history = [], range) => {
     };
 };
 
-const getWeeklyStats = (history = [], range) => isArenaV2Week(range.startMs)
-    ? getArenaWeeklyStats(history, range) : getPracticeWeeklyStats(history, range);
-
-const getWeeklySessionScores = (history = [], range) => history
-    .filter(record => {
-        const time = getHistoryTime(record);
-        return time !== null && time >= range.startMs && time < range.endMs;
-    })
-    .sort((a, b) => getHistoryTime(a) - getHistoryTime(b))
-    .map(record => Number(record.score) || 0);
-
-const toPublicArenaEntry = (student = {}) => ({
-    id: student.userId || student.id,
-    maskedName: student.maskedName || '神秘勇者',
-    weekly: {
-        scoringVersion: Number(student.scoringVersion) || 1,
-        score: Number(student.score) || 0,
-        sessions: Number(student.sessions) || 0,
-        accuracy: Number(student.accuracy) || 0,
-        hasAccuracy: Boolean(student.hasAccuracy),
-        activeDays: Number(student.activeDays) || 0,
-        correct: 0,
-        answered: 0
-    }
-});
-
 const getQualifiedHistoryDates = (history = []) => [...new Set(history
     .filter(record => CHECK_IN_GRADES.includes(record?.rank))
     .map(getHistoryTime)
@@ -1715,7 +1204,8 @@ const prepareEngagementOnLogin = (data = {}) => {
     }
 
     const qualifiedHistoryDates = getQualifiedHistoryDates(data.trialHistory || []);
-    const rebuiltAdventure = buildTrackerFromDates(qualifiedHistoryDates);
+    const rebuiltAdventure = buildTrackerFromDates([...qualifiedHistoryDates,...(existing.adventure?.dates || [])]);
+    rebuiltAdventure.bestStreak = Math.max(rebuiltAdventure.bestStreak,existing.adventure?.bestStreak || 0);
     const legacyTotalDays = Math.max(
         Number(existing.login?.totalDays) || 0,
         Number(existing.adventure?.totalDays) || 0,
@@ -1728,23 +1218,12 @@ const prepareEngagementOnLogin = (data = {}) => {
     };
     return {
         engagement: {
+            ...existing,
             version: 3,
             adventure,
             migratedAt: new Date().toISOString()
         },
         changed: true
-    };
-};
-
-const addQualifiedAdventureDay = (data = {}, at = arenaNow()) => {
-    const currentEngagement = data.engagement || prepareEngagementOnLogin(data).engagement;
-    const adventureWithFlag = addTrackerDay(currentEngagement.adventure || {}, getTaipeiDateKey(at));
-    return {
-        engagement: {
-            ...currentEngagement,
-            adventure: stripTrackerFlag(adventureWithFlag)
-        },
-        changed: adventureWithFlag.changed
     };
 };
 
@@ -1754,19 +1233,14 @@ const getWeeklyAdventureDays = (tracker = {}, range) => {
     return (tracker.dates || []).filter(dateKey => dateKey >= startKey && dateKey <= endKey).length;
 };
 
-const roundArenaTarget = (score) => Math.ceil(Math.max(score + 500, score * 1.2, 500) / 100) * 100;
-
-const getStableIndex = (seed, length) => {
-    if (length <= 0) return -1;
-    const hash = [...String(seed)].reduce((sum, char) => ((sum * 31) + char.charCodeAt(0)) | 0, 7);
-    return Math.abs(hash) % length;
-};
-
 const migrateTriviaProgress = (data = {}) => {
     let changed = false;
     const triviaCollection = Object.fromEntries(Object.entries(data.triviaCollection || {}).map(([cardId, unlock]) => {
         const migratedId = TRIVIA_LEGACY_ID_MAP[cardId] || cardId;
         if (migratedId !== cardId) changed = true;
+        if (unlock?.rewardKey?.startsWith('arena:') || unlock?.sourceLabel?.includes('競技小隊')) {
+            return [migratedId, {...unlock,sourceLabel:'先前已取得的獎勵'}];
+        }
         return [migratedId, unlock];
     }));
     const triviaRewardClaims = Object.fromEntries(Object.entries(data.triviaRewardClaims || {}).map(([rewardKey, claim]) => {
@@ -1775,152 +1249,6 @@ const migrateTriviaProgress = (data = {}) => {
         return [rewardKey, { ...claim, cardId: migratedCardId }];
     }));
     return { triviaCollection, triviaRewardClaims, changed };
-};
-
-const getSeedNumber = (seed) => [...String(seed)].reduce(
-    (value, char) => Math.imul(value ^ char.charCodeAt(0), 16777619) >>> 0,
-    2166136261
-);
-
-const createSeededRandom = (seed) => {
-    let state = getSeedNumber(seed) || 1;
-    return () => {
-        state += 0x6D2B79F5;
-        let value = state;
-        value = Math.imul(value ^ (value >>> 15), value | 1);
-        value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-    };
-};
-
-const clampNumber = (value, min, max) => Math.min(Math.max(value, min), max);
-
-const getSimulatedSessionScore = ({ persona, referenceScore, dayWeight, random }) => {
-    const [minScore, maxScore] = persona.scoreRange;
-    const scoreReference = Math.max(Number(referenceScore) || 3000, 3000);
-    // 3,000 分時為 0.8 倍，之後每翻倍增加 0.4 倍；不設上限，活躍玩家會遇到更強的對手。
-    const referenceFactor = 0.8 + (Math.log2(scoreReference / 3000) * 0.4);
-    const dayFactor = clampNumber(0.85 + dayWeight, 0.85, 1.25);
-    const rawScore = (minScore + random() * (maxScore - minScore)) * referenceFactor * dayFactor;
-    return Math.round(Math.max(rawScore, 300) / 10) * 10;
-};
-
-const buildSimulatedRivals = ({ count, weekStart, referenceScore, seed }) => {
-    const random = createSeededRandom(`${seed}:${weekStart}:arena-v4`);
-    const usedNames = new Set();
-
-    return Array.from({ length: count }, (_, index) => {
-        const persona = SIMULATED_PERSONAS[(index + Math.floor(random() * SIMULATED_PERSONAS.length)) % SIMULATED_PERSONAS.length];
-        const availableNames = SIMULATED_ARENA_NAMES.filter(name => !usedNames.has(maskStudentName(name)));
-        const namePool = availableNames.length > 0 ? availableNames : SIMULATED_ARENA_NAMES;
-        const maskedName = maskStudentName(namePool[Math.floor(random() * namePool.length)]);
-        usedNames.add(maskedName);
-        const updates = [];
-
-        persona.weights.forEach((weight, dayIndex) => {
-            if (weight <= 0) return;
-            const [minSessions, maxSessions] = persona.sessions;
-            const sessionCount = minSessions + Math.floor(random() * (maxSessions - minSessions + 1));
-            Array.from({ length: sessionCount }).forEach((_, sessionIndex) => {
-                const hour = 7 + Math.floor(random() * 16);
-                const minute = Math.floor(random() * 60);
-                updates.push({
-                    atMs: weekStart + (dayIndex * DAY_MS) + (hour * 60 + minute) * 60 * 1000 + sessionIndex,
-                    score: getSimulatedSessionScore({ persona, referenceScore, dayWeight: weight, random })
-                });
-            });
-        });
-
-        return {
-            id: `arena-${weekStart}-${getSeedNumber(`${seed}:${index}`).toString(36)}`,
-            maskedName,
-            persona: persona.id,
-            accuracy: Math.round(68 + random() * 27),
-            activityResponseRate: 0.3 + random() * 0.4,
-            activityScoreRate: 0.8 + random() * 0.35,
-            updates: updates.sort((a, b) => a.atMs - b.atMs)
-        };
-    });
-};
-
-const getSimulatedArenaEntry = (rival, asOfMs = Date.now(), playerStats = {}) => {
-    const completedUpdates = (rival.updates || []).filter(update => Number(update.atMs) <= asOfMs);
-    const playerSessionScores = Array.isArray(playerStats.sessionScores)
-        ? playerStats.sessionScores.map(score => Math.max(Number(score) || 0, 0))
-        : [];
-    const activityResponseRate = Number(rival.activityResponseRate) || 0.5;
-    const activityScoreRate = Number(rival.activityScoreRate) || 0.95;
-    const responsiveSessionCount = Math.floor(playerSessionScores.length * activityResponseRate);
-    const responseRandom = createSeededRandom(`${rival.id}:activity-response-v1`);
-    const responsiveScore = Array.from({ length: responsiveSessionCount }).reduce((sum, _, index) => {
-        const sourceIndex = Math.min(
-            playerSessionScores.length - 1,
-            Math.max(0, Math.ceil((index + 1) / activityResponseRate) - 1)
-        );
-        const scoreVariation = 0.9 + responseRandom() * 0.2;
-        const sessionScore = Math.max(300, playerSessionScores[sourceIndex] * activityScoreRate * scoreVariation);
-        return sum + Math.round(sessionScore / 10) * 10;
-    }, 0);
-    const completedScore = completedUpdates.reduce((sum, update) => sum + (Number(update.score) || 0), 0);
-    const activeDays = new Set(completedUpdates.map(update => getTaipeiDateKey(update.atMs))).size;
-    return {
-        id: rival.id,
-        maskedName: maskStudentName(rival.maskedName),
-        simulated: true,
-        weekly: {
-            score: completedScore + responsiveScore,
-            sessions: completedUpdates.length + responsiveSessionCount,
-            accuracy: Number(rival.accuracy) || 0,
-            hasAccuracy: completedUpdates.length + responsiveSessionCount > 0,
-            activeDays: Math.max(activeDays, Math.min(Number(playerStats.activeDays) || 0, responsiveSessionCount)),
-            correct: 0,
-            answered: 0
-        }
-    };
-};
-
-const buildArenaRoster = (entries, currentUserId, currentScore, options = {}) => {
-    const others = entries.filter(entry => entry.id !== currentUserId && entry.weekly.sessions > 0);
-    const matchScore = Math.max(Number(currentScore) || 0, Number(options.referenceScore) || 0);
-    const maximumReachableGap = Math.max(1000, matchScore * 0.35);
-    const reachableOthers = others.filter(entry => (
-        entry.weekly.score <= currentScore
-        || entry.weekly.score - currentScore <= maximumReachableGap
-    ));
-    const reachableIds = new Set(reachableOthers.map(entry => entry.id));
-    const retainedIds = (options.previousRoster?.rivalIds || [])
-        .filter(id => reachableIds.has(id))
-        .slice(0, ARENA_RETAINED_REAL_LIMIT);
-    const previousRivalIds = new Set(options.previousRoster?.rivalIds || []);
-    const selected = retainedIds
-        .map(id => reachableOthers.find(entry => entry.id === id))
-        .filter(Boolean);
-    if (selected.length < ARENA_RIVAL_LIMIT) {
-        const selectedIds = new Set(selected.map(entry => entry.id));
-        const sortByDistance = (a, b) => Math.abs(a.weekly.score - currentScore) - Math.abs(b.weekly.score - currentScore);
-        const freshOpponents = reachableOthers
-            .filter(entry => !selectedIds.has(entry.id) && !previousRivalIds.has(entry.id))
-            .sort(sortByDistance);
-        const returningOpponents = reachableOthers
-            .filter(entry => !selectedIds.has(entry.id) && previousRivalIds.has(entry.id))
-            .sort(sortByDistance);
-        const remaining = [...freshOpponents, ...returningOpponents];
-        selected.push(...remaining.slice(0, ARENA_RIVAL_LIMIT - selected.length));
-    }
-    const rivalIds = selected.slice(0, ARENA_RIVAL_LIMIT).map(entry => entry.id);
-    const simulatedRivals = buildSimulatedRivals({
-        count: Math.max(0, ARENA_RIVAL_LIMIT - rivalIds.length),
-        weekStart: options.weekStart,
-        referenceScore: options.referenceScore,
-        seed: options.seed || currentUserId
-    });
-    return {
-        version: 5,
-        rivalIds,
-        simulatedRivals,
-        targetScore: roundArenaTarget(currentScore),
-        createdAt: new Date().toISOString()
-    };
 };
 
 const getBonusGoal = (currentStats, previousStats) => {
@@ -2015,8 +1343,7 @@ const getPendingArenaTriviaRewards = (data = {}) => {
 
 const getAllPendingTriviaRewards = (data = {}) => {
     const rewards = [
-        ...getAllWeeklyPendingRewards(data),
-        ...getPendingArenaTriviaRewards(data),
+        ...weeklyTickets(data, arenaNow()),
         ...getPendingProgressTriviaRewards(data),
         ...getAchievementTriviaRewards(data)
     ];
@@ -2028,108 +1355,16 @@ const getAllPendingTriviaRewards = (data = {}) => {
     });
 };
 
-const getPendingRewardSummary = (data = {}) => {
-    const range = getTaipeiWeekRange(0);
-    const weekly = getWeeklyPendingRewards(data, range);
-    const pendingRewards = getAllPendingTriviaRewards(data);
-    return {
-        range,
-        weeklyAdventureDays: weekly.weeklyAdventureDays,
-        weeklyRewards: weekly.rewards,
-        pendingRewards,
-        totalPendingCount: pendingRewards.length
-    };
-};
+const getPendingRewardSummary = data => ({
+    progress:studyProgress(data?.engagement?.adventure,arenaNow()),
+    totalPendingCount:getAllPendingTriviaRewards(data).length
+});
 
 const formatWeekRange = ({ startMs, endMs }) => {
     const formatter = new Intl.DateTimeFormat('zh-TW', {
         timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric'
     });
     return `${formatter.format(new Date(startMs))}－${formatter.format(new Date(endMs - 1))}`;
-};
-
-const syncWeeklyLeaderboard = async ({ userId, studentName, history, userData }) => {
-    if (!userId) return;
-    const range = getTaipeiWeekRange(0);
-    if (isArenaV2Week(range.startMs)) return publishArenaSummary(db, userId, range);
-    const weekly = getWeeklyStats(history || [], range);
-    if (weekly.sessions === 0) return;
-    const assignment = userData?.weeklyArenaGroupAssignments?.[String(range.startMs)];
-    await setDoc(doc(db, 'weeklyLeaderboard', `${range.startMs}_${userId}`), {
-        userId,
-        weekStart: range.startMs,
-        maskedName: maskStudentName(studentName),
-        groupId: assignment?.groupId || null,
-        tier: assignment?.tier || normalizeArenaTierProgress(userData?.arenaTierProgress).currentTier,
-        score: weekly.score,
-        sessions: weekly.sessions,
-        accuracy: weekly.hasAccuracy ? weekly.accuracy : null,
-        hasAccuracy: weekly.hasAccuracy,
-        activeDays: weekly.activeDays,
-        updatedAt: new Date().toISOString()
-    }, { merge: true });
-};
-
-const fetchWeeklyLeaderboardEntries = async (range) => {
-    const leaderboardQuery = query(collection(db, 'weeklyLeaderboard'), where('weekStart', '==', range.startMs));
-    const snapshot = await getDocs(leaderboardQuery);
-    return snapshot.docs.map(studentDoc => toPublicArenaEntry({ id: studentDoc.id, ...studentDoc.data() }));
-};
-
-const isStoredArenaRosterValid = (roster) => (
-    Number(roster?.version) >= 5 && Array.isArray(roster?.simulatedRivals) && Array.isArray(roster?.rivalIds)
-);
-
-const getArenaEntriesForRoster = ({ userId, userData, range, roster, publicEntries, asOfMs }) => {
-    const currentStats = getWeeklyStats(getArenaHistory(userData, range), range);
-    const sessionScores = getWeeklySessionScores(userData.trialHistory || [], range);
-    const selfEntry = {
-        id: userId,
-        maskedName: maskStudentName(userData.studentName),
-        weekly: currentStats
-    };
-    const rivalIdSet = new Set(roster.rivalIds || []);
-    const simulatedEntries = (roster.simulatedRivals || []).map(rival => (
-        getSimulatedArenaEntry(rival, asOfMs, {
-            sessionScores,
-            activeDays: currentStats.activeDays
-        })
-    ));
-    return [
-        selfEntry,
-        ...publicEntries.filter(student => student.id !== userId && rivalIdSet.has(student.id)),
-        ...simulatedEntries
-    ];
-};
-
-const calculateWeeklyArenaResult = ({ userId, userData, range, roster, publicEntries }) => {
-    const currentStats = getWeeklyStats(getArenaHistory(userData, range), range);
-    const participated = currentStats.sessions > 0;
-    const arenaEntries = getArenaEntriesForRoster({
-        userId,
-        userData,
-        range,
-        roster,
-        publicEntries,
-        asOfMs: range.endMs - 1
-    });
-    const leaderboard = sortArenaLeaderboard(arenaEntries);
-    const calculatedRank = leaderboard.findIndex(student => student.id === userId) + 1;
-    const rank = participated && calculatedRank > 0 ? calculatedRank : null;
-    return {
-        version: ARENA_RESULT_VERSION,
-        weekStart: range.startMs,
-        weekEnd: range.endMs,
-        participated,
-        rank,
-        score: currentStats.score,
-        activeDays: currentStats.activeDays,
-        scoringVersion: currentStats.scoringVersion || 1,
-        participantCount: arenaEntries.length,
-        rewardCount: rank ? (ARENA_RANK_REWARD_COUNTS[rank] || 0) : 0,
-        settledAt: new Date().toISOString(),
-        seenAt: null
-    };
 };
 
 const PhraseMarks = ({ record = {}, size = 'md', label }) => {
@@ -2163,306 +1398,77 @@ const PhraseMarks = ({ record = {}, size = 'md', label }) => {
     );
 };
 
-const calculateSharedWeeklyArenaResult = ({
-    userId,
-    userData,
-    range,
-    group,
-    publicEntries
-}) => {
-    const currentStats = getWeeklyStats(getArenaHistory(userData, range), range);
-    const participated = currentStats.sessions > 0;
-    const currentUserEntry = {
-        id: userId,
-        maskedName: maskStudentName(userData.studentName),
-        weekly: currentStats
-    };
-    const arenaEntries = buildSharedArenaEntries({
-        group,
-        publicEntries,
-        currentUserId: userId,
-        currentUserEntry,
-        asOfMs: range.endMs - 1
-    });
-    const standing = getSharedArenaStanding({
-        entries: arenaEntries,
-        userId,
-        participated
-    });
-    return {
-        version: ARENA_RESULT_VERSION,
-        weekStart: range.startMs,
-        weekEnd: range.endMs,
-        participated,
-        rank: standing.rank,
-        score: standing.score,
-        activeDays: currentStats.activeDays,
-        scoringVersion: currentStats.scoringVersion || 1,
-        participantCount: standing.participantCount,
-        rewardCount: standing.rank ? (ARENA_RANK_REWARD_COUNTS[standing.rank] || 0) : 0,
-        settledAt: new Date().toISOString(),
-        seenAt: null,
-        groupId: group.groupId,
-        tier: group.tier,
-        sharedLeaderboard: true
-    };
-};
+// Keep the printed number independent of the current group, filter or reading list.
+const triviaNumbers = new Map(TRIVIA_CARDS.map((card,i)=>[card.id,'#'+String(i+1).padStart(3,'0')]));
+const pageSize = 25;
+const numberPages = Array.from({length:Math.ceil(TRIVIA_CARDS.length/pageSize)},(_,i)=>
+    TRIVIA_CARDS.slice(i*pageSize,(i+1)*pageSize));
 
-const calculateArenaFallbackResult = ({ userData, range }) => {
-    const currentStats = getWeeklyStats(getArenaHistory(userData, range), range);
-    return {
-        version: ARENA_RESULT_VERSION,
-        weekStart: range.startMs,
-        weekEnd: range.endMs,
-        participated: currentStats.sessions > 0,
-        rank: null,
-        score: currentStats.score,
-        activeDays: currentStats.activeDays,
-        scoringVersion: currentStats.scoringVersion || 1,
-        participantCount: 0,
-        rewardCount: 0,
-        settledAt: new Date().toISOString(),
-        seenAt: null,
-        settlementFallback: true,
-        notificationEligible: false
-    };
-};
+function TriviaNumberPicker({ collection, busy, onChoose }) {
+    const [page,setPage] = useState(()=>Math.max(0,numberPages.findIndex(cards=>cards.some(card=>!collection[card.id]))));
+    return <section className="trivia-picker" aria-label="選擇卡號">
+        <p>點卡號使用 <b>1 張自選券</b>，開包揭曉卡色。</p>
+        <div className="trivia-ranges" role="group" aria-label="卡號範圍">
+            {numberPages.map((cards,i)=><button type="button" key={i}
+                disabled={busy} aria-pressed={page===i} onClick={()=>setPage(i)}>
+                {triviaNumbers.get(cards[0].id).slice(1)}–{triviaNumbers.get(cards.at(-1).id).slice(1)}
+            </button>)}
+        </div>
+        <div key={page} className="trivia-numbers" role="group" aria-label="卡號">
+            {numberPages[page].map(card=>{
+                const owned=Boolean(collection[card.id]);
+                const number=triviaNumbers.get(card.id);
+                return <button key={card.id} type="button" disabled={busy || owned}
+                    aria-label={number+(owned?' 已收藏':'')} onClick={()=>onChoose(card.id)}>
+                    {number}{owned && <span aria-hidden="true">✓</span>}
+                </button>;
+            })}
+        </div>
+        <p className="trivia-picker-note">✓ 已收藏的卡號無法重選</p>
+    </section>;
+}
 
-const trimNumericKeyedRecords = (records = {}, limit = 8) => Object.fromEntries(
-    Object.entries(records)
-        .sort(([a], [b]) => Number(b) - Number(a))
-        .slice(0, limit)
-);
-
-const prepareWeeklyArenaOnLogin = async ({ userId, userData }) => {
-    const currentRange = getTaipeiWeekRange(0);
-    const rewardStartWeek = Number(userData.weeklyArenaRewardStartWeek) || currentRange.startMs;
-    let rosters = { ...(userData.weeklyArenaRosters || {}) };
-    let results = { ...(userData.weeklyArenaResults || {}) };
-    let arenaTierProgress = normalizeArenaTierProgress(userData.arenaTierProgress);
-    let groupAssignments = { ...(userData.weeklyArenaGroupAssignments || {}) };
-
-    const legacyUnsettledWeekStarts = Object.keys(rosters)
-        .map(Number)
-        .filter(weekStart => (
-            Number.isFinite(weekStart)
-            && weekStart >= rewardStartWeek
-            && weekStart < currentRange.startMs
-            && (Number(results[String(weekStart)]?.version) || 0) < ARENA_RESULT_VERSION
-            && isStoredArenaRosterValid(rosters[String(weekStart)])
-        ));
-
-    const tierCatchUpStart = arenaTierProgress.lastSettledWeek === null
-        ? ARENA_TIER_ACTIVATION_WEEK_START
-        : arenaTierProgress.lastSettledWeek + WEEK_MS;
-    const tierWeekStarts = [];
-    for (
-        let weekStart = tierCatchUpStart;
-        weekStart < currentRange.startMs;
-        weekStart += WEEK_MS
-    ) {
-        tierWeekStarts.push(weekStart);
-    }
-    const unsettledWeekStarts = [...new Set([
-        ...legacyUnsettledWeekStarts,
-        ...tierWeekStarts
-    ])].sort((a, b) => a - b);
-
-    for (const weekStart of unsettledWeekStarts) {
-        const range = { startMs: weekStart, endMs: weekStart + WEEK_MS };
-        try {
-            const existingResult = results[String(weekStart)];
-            let arenaResult = existingResult;
-            if ((Number(existingResult?.version) || 0) < ARENA_RESULT_VERSION
-                || (isArenaV2Week(weekStart) && existingResult?.scoringVersion !== getArenaWeeklyScoringVersion(weekStart))) {
-                const groupAssignment = groupAssignments[String(weekStart)];
-                const roster = rosters[String(weekStart)];
-                if (
-                    weekStart >= ARENA_TIER_ACTIVATION_WEEK_START
-                    && groupAssignment?.groupId
-                ) {
-                    const sharedGroup = await ensureWeeklyArenaGroupSimulation({
-                        db,
-                        groupId: groupAssignment.groupId
-                    });
-                    const publicEntries = await fetchWeeklyLeaderboardEntries(range);
-                    arenaResult = calculateSharedWeeklyArenaResult({
-                        userId,
-                        userData,
-                        range,
-                        group: sharedGroup,
-                        publicEntries
-                    });
-                } else if (isStoredArenaRosterValid(roster)) {
-                    const publicEntries = await fetchWeeklyLeaderboardEntries(range);
-                    arenaResult = calculateWeeklyArenaResult({
-                        userId,
-                        userData,
-                        range,
-                        roster,
-                        publicEntries
-                    });
-                } else {
-                    arenaResult = calculateArenaFallbackResult({ userData, range });
-                }
-            }
-            if (
-                weekStart >= ARENA_TIER_ACTIVATION_WEEK_START
-                && (Number(arenaResult?.tierVersion) || 0) < (isArenaV2Week(weekStart) ? 2 : 1)
-            ) {
-                arenaTierProgress = applyArenaInactivity(arenaTierProgress, range.endMs);
-                const tierResult = settleArenaTier({
-                    progress: arenaTierProgress,
-                    participated: arenaResult.participated,
-                    rank: arenaResult.rank,
-                    weekStart,
-                    score: arenaResult.score,
-                    activeDays: arenaResult.activeDays || 0,
-                    settledAt: arenaResult.settledAt
-                });
-                arenaTierProgress = tierResult.progress;
-                arenaResult = {
-                    ...arenaResult,
-                    ...tierResult.settlement
-                };
-            }
-            results[String(weekStart)] = arenaResult;
-        } catch (error) {
-            console.warn(`競技場 ${formatWeekRange(range)} 結算失敗，將於下次登入重試。`, error);
-            throw error; // Do not advance past a week that has not been settled.
-        }
-    }
-
-    arenaTierProgress = applyArenaInactivity(arenaTierProgress, arenaNow(), { touch: true });
-    // Protect catch-up settlement against another tab advancing the same user's state.
-    await runTransaction(db, async transaction => {
-        const ref = doc(db, 'users', userId);
-        const latest = await transaction.get(ref);
-        assertArenaLoginStateUnchanged(userData, latest.data());
-        transaction.set(ref, { arenaTierProgress, weeklyArenaResults: results }, { merge: true });
-    });
-
-    const currentRosterKey = String(currentRange.startMs);
-    if (
-        currentRange.startMs < ARENA_TIER_ACTIVATION_WEEK_START
-        && !isStoredArenaRosterValid(rosters[currentRosterKey])
-    ) {
-        try {
-            const publicEntries = await fetchWeeklyLeaderboardEntries(currentRange);
-            const currentStats = getWeeklyStats(getArenaHistory(userData, currentRange), currentRange);
-            const previousStats = getWeeklyStats(userData.trialHistory || [], {
-                startMs: currentRange.startMs - WEEK_MS,
-                endMs: currentRange.startMs
-            });
-            const selfEntry = {
-                id: userId,
-                maskedName: maskStudentName(userData.studentName),
-                weekly: currentStats
-            };
-            rosters[currentRosterKey] = buildArenaRoster(
-                [selfEntry, ...publicEntries.filter(student => student.id !== userId)],
-                userId,
-                currentStats.score,
-                {
-                    previousRoster: rosters[String(currentRange.startMs - WEEK_MS)],
-                    weekStart: currentRange.startMs,
-                    referenceScore: Math.max(currentStats.score, previousStats.score),
-                    seed: `${userId}:${currentRange.startMs}`
-                }
-            );
-        } catch (error) {
-            console.warn('本週競技小隊建立失敗，將於下次登入重試。', error);
-        }
-    }
-
-    if (currentRange.startMs >= ARENA_TIER_ACTIVATION_WEEK_START) {
-        try {
-            let assignment = groupAssignments[currentRosterKey];
-            if (!assignment) {
-                const previousRange = {
-                    startMs: currentRange.startMs - WEEK_MS,
-                    endMs: currentRange.startMs
-                };
-                const previousStats = getWeeklyStats(getArenaHistory(userData, previousRange), previousRange);
-                assignment = await assignWeeklyArenaGroup({
-                    db,
-                    userId,
-                    maskedName: maskStudentName(userData.studentName),
-                    weekStart: currentRange.startMs,
-                    tier: arenaTierProgress.currentTier,
-                    activityStats: previousStats
-                });
-            }
-            const sharedGroup = await ensureWeeklyArenaGroupSimulation({
-                db,
-                groupId: assignment.groupId
-            });
-            groupAssignments[currentRosterKey] = {
-                ...assignment,
-                groupStatus: sharedGroup.status,
-                simulationVersion: Number(sharedGroup.simulationVersion) || 0,
-                simulatedMemberCount: Number(sharedGroup.simulatedMemberCount) || 0
-            };
-        } catch (error) {
-            console.warn('本週同階級競技小組或共享模擬玩家建立失敗，將於下次登入重試。', error);
-        }
-    }
-
-    const completedResults = Object.values(results)
-        .filter(result => Number(result?.weekStart) < currentRange.startMs)
-        .sort((a, b) => Number(b.weekStart) - Number(a.weekStart));
-    const newestResult = completedResults.find(result => result.notificationEligible !== false) || null;
-    const notification = newestResult && !newestResult.seenAt ? newestResult : null;
-    const skippedUnseenResults = completedResults.filter(result => (
-        !result.seenAt && result.weekStart !== notification?.weekStart
-    ));
-    if (skippedUnseenResults.length > 0) {
-        const skippedAt = new Date().toISOString();
-        skippedUnseenResults.forEach(result => {
-            results[String(result.weekStart)] = {
-                ...result,
-                seenAt: skippedAt,
-                notificationSkipped: true
-            };
-        });
-    }
-
-    rosters = trimNumericKeyedRecords(rosters, 8);
-    results = trimNumericKeyedRecords(results, 16);
-    groupAssignments = trimNumericKeyedRecords(groupAssignments, 8);
-    return {
-        userData: {
-            ...userData,
-            weeklyArenaRewardStartWeek: rewardStartWeek,
-            weeklyArenaRosters: rosters,
-            weeklyArenaResults: results,
-            arenaTierProgress,
-            weeklyArenaGroupAssignments: groupAssignments
-        },
-        notification
-    };
-};
-
-const TriviaAlbum = ({ onBack, userData, onClaimTrivia }) => {
+const TriviaAlbum = ({ onBack, userData, onClaimTrivia, onRead, onFavorite }) => {
     const [activeGroup, setActiveGroup] = useState('english');
     const [activeCategory, setActiveCategory] = useState('all');
-    const [selectedCard, setSelectedCard] = useState(null);
+    const [selectedCard, selectCard] = useState(null);
+    const [pack,setPack] = useState(null);
+    const setSelectedCard = (card, type=null) => { selectCard(card); setPack(type); };
     const [showTeacherPassword, setShowTeacherPassword] = useState(false);
     const [teacherPassword, setTeacherPassword] = useState('');
     const [teacherError, setTeacherError] = useState(false);
     const [teacherPreview, setTeacherPreview] = useState(false);
     const [isClaiming, setIsClaiming] = useState(false);
-    const [drawBlocked, setDrawBlocked] = useState(false);
+    const [choosing,setChoosing] = useState(false);
+    const [favoritesOnly,setFavoritesOnly] = useState(false);
+    const [error,setError] = useState('');
     const [showOwnedOnly, setShowOwnedOnly] = useState(false);
     const collection = userData?.triviaCollection || {};
-    const ownedCount = Object.keys(collection).length;
+    const {total:ownedCount,gold,blue}=collectionCounts(collection);
+    const badge=goldBadges.find(([goal])=>goal===gold)?.[1];
     const pendingRewards = getAllPendingTriviaRewards(userData);
-    const reward = pendingRewards[0] || null;
+    const randomTickets = pendingRewards.filter(ticket=>!ticket.choice);
+    const choices = pendingRewards.filter(ticket=>ticket.choice);
+    const nextRandom = randomTickets.find(ticket=>ticket.isSpecial) || randomTickets[0];
+    const now = arenaNow();
+    const daily = todayCard(now);
+    const dailyNumber = triviaNumbers.get(daily.id);
+    const dailyOwned = Boolean(collection[daily.id]);
+    const dailyRead = hasReadToday(userData,now);
+    const previewingDaily = selectedCard && !collection[selectedCard.id] && !teacherPreview;
+    // The app refreshes on a Taipei day change, including when a sleeping tab returns.
+    useEffect(()=>{
+        if (previewingDaily && selectedCard.id!==daily.id) {
+            selectCard(null);
+            setError('');
+        }
+    },[previewingDaily,selectedCard,daily]);
+    const full = TRIVIA_CARDS.every(card=>collection[card.id]);
+    const favorites = (userData.triviaFavorites || []).filter(id=>collection[id]);
     const groupCategories = TRIVIA_CATEGORIES.filter(category => category.group === activeGroup);
     const visibleCards = TRIVIA_CARDS.filter(card => (
-        card.group === activeGroup
-        && (activeCategory === 'all' || card.category === activeCategory)
-        && (!showOwnedOnly || Boolean(collection[card.id]))
+        (favoritesOnly || (card.group === activeGroup && (activeCategory === 'all' || card.category === activeCategory)))
+        && (!showOwnedOnly || Boolean(collection[card.id])) && (!favoritesOnly || favorites.includes(card.id))
     ));
 
     const changeGroup = groupId => {
@@ -2494,43 +1500,62 @@ const TriviaAlbum = ({ onBack, userData, onClaimTrivia }) => {
         setTeacherError(false);
     };
 
-    const drawPendingReward = async () => {
-        if (!reward || isClaiming || drawBlocked || !onClaimTrivia) return;
+    const perform = async (action, reveal = true, packType = null) => {
+        if (isClaiming) return;
         setIsClaiming(true);
+        setError('');
         try {
-            const card = await onClaimTrivia(reward);
-            if (card) {
-                setSelectedCard(card);
-                setDrawBlocked(false);
-                playSound('success');
-            } else {
-                setDrawBlocked(true);
+            const card = await action();
+            if (card && reveal) {
+                setSelectedCard(card,packType);
+                setChoosing(false);
             }
-        } finally {
-            setIsClaiming(false);
-        }
+        } catch (e) {
+            setError(e.message?.includes('卡片') ? e.message : '儲存未確認，請重試。已領的券不會重複扣除。');
+        } finally { setIsClaiming(false); }
     };
+    const draw = (ticket,id) => perform(()=>onClaimTrivia(ticket,id),true,ticket.choice?'choice':'random');
+    const cancelChoice = () => {setChoosing(false); setError('');};
+
+    if (choosing && choices.length && !full) return (
+        <div key="choosing" className="flex flex-col h-full bg-[#171229] text-white"
+            onKeyDown={e=>{if(e.key==='Escape' && !isClaiming) cancelChoice();}}>
+            <div className="flex items-center justify-between p-3 border-b-4 border-amber-500/70 bg-black/50">
+                <RPGButton autoFocus disabled={isClaiming} onClick={cancelChoice} color="dark" aria-label="取消選號" className="px-2"><ArrowLeft size={16} /></RPGButton>
+                <div className="text-center">
+                    <h2 className="font-pixel text-sm text-amber-300">自選卡號</h2>
+                    <p className="font-retro text-xs text-gray-300">已收藏 {ownedCount} / {TRIVIA_CARDS.length}</p>
+                </div>
+                <span className="text-amber-200 text-xs">自選券 × {choices.length}</span>
+            </div>
+            {error && <p role="alert" className="p-2 text-xs text-rose-200">{error}</p>}
+            <TriviaNumberPicker collection={collection} busy={isClaiming} onChoose={id=>draw(choices[0],id)}/>
+        </div>
+    );
 
     return (
-        <div className="flex flex-col h-full bg-[#171229] text-white">
-            <div className="flex items-center justify-between p-3 border-b-4 border-amber-500/70 bg-black/50">
-                <RPGButton onClick={onBack} color="dark" className="px-2"><ArrowLeft size={16} /></RPGButton>
+        <div className="trivia-album flex flex-col h-full bg-[#171229] text-white">
+            <div className="trivia-heading flex items-center justify-between p-3 border-b-4 border-amber-500/70 bg-black/50">
+                <RPGButton onClick={onBack} color="dark" aria-label="離開收藏冊" className="px-2"><ArrowLeft size={16} /></RPGButton>
                 <div className="text-center">
                     <h2 className="font-pixel text-sm text-amber-300">冷知識收藏冊</h2>
-                    <p className="font-retro text-[10px] text-gray-400">KNOWLEDGE ALBUM</p>
-                    <p className="font-retro text-[10px] leading-none text-gray-400">{ownedCount} / {TRIVIA_CARDS.length}</p>
+                    <div className="trivia-counts">
+                        <p>已收藏 {ownedCount} / {TRIVIA_CARDS.length}</p>
+                        <span className="text-sky-200">藍卡 {blue}</span> · <span className="text-amber-200">金卡 {gold}/{GOLD_TOTAL}</span>
+                    </div>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="trivia-filters flex items-center gap-1">
                     <button
                         type="button"
                         onClick={() => setShowOwnedOnly(current => !current)}
                         aria-pressed={showOwnedOnly}
-                        className={`h-9 px-2 flex items-center gap-1 border-2 font-retro text-[10px] whitespace-nowrap transition-colors ${showOwnedOnly ? 'bg-amber-500 border-yellow-200 text-black' : 'bg-black/40 border-gray-600 text-gray-300 hover:border-amber-400 hover:text-amber-200'}`}
                         title="只顯示已擁有的冷知識"
                     >
-                        <CheckCircle size={14} /> 已擁有
+                        已擁有
                     </button>
-                    <button onClick={openTeacherPrompt} className={`w-9 h-9 flex items-center justify-center border-2 ${teacherPreview ? 'bg-green-700 border-green-300' : 'bg-amber-950/60 border-amber-500/50'} text-xl hover:scale-105`} title={teacherPreview ? '退出教師預覽' : '教師預覽'}>📚</button>
+                    <button type="button" aria-pressed={favoritesOnly} onClick={()=>setFavoritesOnly(!favoritesOnly)}
+                        title="只顯示加入最愛的收藏">★ 最愛</button>
+                    <button aria-label={teacherPreview ? '退出教師預覽' : '教師預覽'} onClick={openTeacherPrompt} className={`w-9 h-9 flex items-center justify-center border-2 ${teacherPreview ? 'bg-green-700 border-green-300' : 'bg-amber-950/60 border-amber-500/50'} text-xl hover:scale-105`} title={teacherPreview ? '退出教師預覽' : '教師預覽'}>📚</button>
                 </div>
             </div>
 
@@ -2540,46 +1565,38 @@ const TriviaAlbum = ({ onBack, userData, onClaimTrivia }) => {
                 </div>
             )}
 
-            <section className={`mx-2 mt-2 border-4 p-3 ${reward ? 'border-yellow-400 bg-gradient-to-r from-purple-950 to-amber-950' : 'border-gray-700 bg-black/35'}`}>
-                <div className="flex items-center gap-3">
-                    <div className="relative shrink-0 text-3xl" aria-hidden="true">
-                        🎁
-                        {pendingRewards.length > 0 && (
-                            <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-red-600 border border-white text-white font-pixel text-[8px] flex items-center justify-center">
-                                {pendingRewards.length > 99 ? '99+' : pendingRewards.length}
-                            </span>
-                        )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                        <h3 className={`font-pixel text-[10px] ${reward ? 'text-yellow-300' : 'text-gray-400'}`}>
-                            {reward ? `待抽取獎勵 ${pendingRewards.length} 次` : '目前沒有待抽卡'}
-                        </h3>
-                        <p className="font-retro text-[10px] text-gray-300 mt-1 truncate">
-                            {reward ? reward.sourceLabel : '完成每日任務與成就，就能獲得新的冷知識。'}
-                        </p>
-                        {pendingRewards.length > 1 && (
-                            <p className="font-retro text-[9px] text-amber-200 mt-1">另外還有 {pendingRewards.length - 1} 次獎勵等你抽取</p>
-                        )}
-                    </div>
-                    <RPGButton
-                        onClick={drawPendingReward}
-                        color={reward && !drawBlocked ? 'success' : 'dark'}
-                        disabled={!reward || isClaiming || drawBlocked}
-                        className="shrink-0 px-3 whitespace-nowrap"
-                    >
-                        {isClaiming ? '抽取中' : reward ? '抽一張' : '已領完'}
+            <button type="button" className="trivia-daily" disabled={isClaiming}
+                onClick={()=>teacherPreview ? setSelectedCard(daily) : perform(onRead)}>
+                <span className="trivia-daily-head">
+                    <Lightbulb size={18} aria-hidden="true"/>今日冷知識 <b>{dailyNumber}</b>
+                    <span>{dailyOwned?'已收藏':dailyRead?'再讀一次':'免費閱讀'} <ChevronRight size={15} aria-hidden="true"/></span>
+                </span>
+                <strong>{daily.title}</strong>
+                <span className="trivia-excerpt">{daily.text}</span>
+            </button>
+
+            <section className="trivia-actions mx-2 my-2 text-xs space-y-2" aria-label="抽卡">
+                <div className="grid grid-cols-2 gap-2">
+                    <RPGButton disabled={teacherPreview || full || isClaiming || !nextRandom} onClick={()=>draw(nextRandom)} color="blue" className="px-1 py-2 text-[11px]" aria-describedby={full?undefined:'random-hint'}>
+                        隨機券 × {randomTickets.length}
+                    </RPGButton>
+                    <RPGButton disabled={teacherPreview || full || isClaiming || !choices.length} onClick={()=>{setError(''); setChoosing(true);}} color="accent" className="px-1 py-2 text-[11px]" aria-describedby={full?undefined:'choice-hint'}>
+                        自選券 × {choices.length}
                     </RPGButton>
                 </div>
-                {drawBlocked && (
-                    <p className="font-retro text-[10px] text-yellow-100 mt-3 border border-yellow-500/40 bg-black/30 p-2">
-                        現有冷知識已全部收藏；抽卡次數會保留，新增卡片後可以繼續抽。
-                    </p>
-                )}
+                {full ? <p className="text-amber-200">已收齊所有卡片，未用的券會保留。</p> :
+                    <div className="trivia-hints grid grid-cols-2 gap-2 text-center">
+                        <span id="random-hint">{nextRandom?.isSpecial
+                            ? gold<GOLD_TOTAL ? <b className="text-amber-200">★ 下包必得金卡</b> : '金卡已滿，改抽藍卡'
+                            : '隨機抽 1 張新卡'}</span>
+                        <span id="choice-hint">自選未收藏卡號</span>
+                    </div>}
+                {error && !selectedCard && <p role="alert" className="text-rose-200">{error}</p>}
             </section>
 
-            <div className="grid grid-cols-2 gap-2 p-2 bg-[#251b3d] border-b border-white/10">
+            {!favoritesOnly && <><div className="grid grid-cols-2 gap-2 p-2 bg-[#251b3d] border-b border-white/10">
                 {TRIVIA_GROUPS.map(group => (
-                    <button key={group.id} onClick={() => changeGroup(group.id)} className={`p-2 border-2 text-left ${activeGroup === group.id ? 'bg-amber-500 text-black border-yellow-200' : 'bg-black/30 text-gray-300 border-gray-700'}`}>
+                    <button key={group.id} onClick={() => { setFavoritesOnly(false); changeGroup(group.id); }} className={`p-2 border-2 text-left ${activeGroup === group.id ? 'bg-amber-500 text-black border-yellow-200' : 'bg-black/30 text-gray-300 border-gray-700'}`}>
                         <div className="font-pixel text-[10px]">{group.icon} {group.label}</div>
                         <div className="font-retro text-[9px] mt-1 opacity-70">{group.description}</div>
                     </button>
@@ -2595,6 +1612,7 @@ const TriviaAlbum = ({ onBack, userData, onClaimTrivia }) => {
                 ))}
             </div>
 
+            </>}
             <div className="flex-1 overflow-y-auto p-3">
                 {visibleCards.length > 0 ? (
                     <div className="grid grid-cols-4 gap-2 pb-6">
@@ -2602,19 +1620,19 @@ const TriviaAlbum = ({ onBack, userData, onClaimTrivia }) => {
                             const unlock = collection[card.id];
                             const category = TRIVIA_CATEGORIES.find(item => item.id === card.category);
                             const canInspect = Boolean(unlock) || teacherPreview;
-                            const cardNumber = TRIVIA_CARDS.findIndex(item => item.id === card.id) + 1;
+                            const cardNumber = triviaNumbers.get(card.id);
                             return (
                                 <button
                                     key={card.id}
                                     onClick={() => canInspect && setSelectedCard(card)}
                                     disabled={!canInspect}
-                                    className={`aspect-[3/4] border-2 p-1 flex flex-col items-center justify-center gap-1 transition-all ${unlock ? 'bg-gradient-to-b from-amber-100 to-amber-300 border-yellow-500 text-black hover:scale-105' : teacherPreview ? 'bg-gradient-to-b from-green-950 to-purple-950 border-green-500 text-white hover:scale-105' : 'bg-black/40 border-gray-700 text-gray-600'}`}
-                                    title={canInspect ? card.title : `尚未解鎖 ${card.id}`}
+                                    className={`aspect-[3/4] border-2 p-1 flex flex-col items-center justify-center gap-1 transition-all ${unlock ? 'bg-gradient-to-b text-black hover:scale-105 '+(unlock.isSpecial?'from-amber-100 to-amber-300 border-yellow-500':'from-sky-100 to-sky-300 border-blue-400') : canInspect ? 'bg-gradient-to-b from-green-950 to-purple-950 border-green-500 text-white hover:scale-105' : 'bg-black/40 border-gray-700 text-gray-600'}`}
+                                    title={canInspect ? card.title : `尚未解鎖 ${cardNumber}`}
                                 >
-                                    <span className="font-pixel text-[8px]">#{String(cardNumber).padStart(3, '0')}</span>
+                                    <span className="font-pixel text-[8px]">{cardNumber}</span>
                                     <span className={`text-xl ${canInspect ? '' : 'grayscale opacity-30'}`}>{canInspect ? category?.icon : '❔'}</span>
                                     <span className="font-retro text-[9px] leading-tight line-clamp-2">{canInspect ? card.title : '未解鎖'}</span>
-                                    {unlock?.isSpecial && <span className="font-pixel text-[7px] text-purple-700">SPECIAL</span>}
+                                    {unlock?.isSpecial && <span className="font-pixel text-[8px] text-amber-950">★ 金卡</span>}
                                     {!unlock && teacherPreview && <span className="font-pixel text-[6px] text-green-300">PREVIEW</span>}
                                 </button>
                             );
@@ -2623,10 +1641,10 @@ const TriviaAlbum = ({ onBack, userData, onClaimTrivia }) => {
                 ) : (
                     <div className="min-h-40 flex flex-col items-center justify-center gap-3 border-2 border-dashed border-gray-700 bg-black/20 px-4 text-center">
                         <Book size={28} className="text-gray-600" />
-                        <p className="font-retro text-xs text-gray-400">這個分類還沒有已擁有的冷知識</p>
+                        <p className="font-retro text-xs text-gray-400">{favoritesOnly?'目前沒有符合條件的最愛':'這個分類還沒有已擁有的冷知識'}</p>
                         <button
                             type="button"
-                            onClick={() => setShowOwnedOnly(false)}
+                            onClick={() => { setShowOwnedOnly(false); setFavoritesOnly(false); }}
                             className="border-2 border-amber-500/70 bg-amber-950/50 px-3 py-2 font-retro text-[10px] text-amber-200 hover:bg-amber-900"
                         >
                             顯示全部卡片
@@ -2634,26 +1652,43 @@ const TriviaAlbum = ({ onBack, userData, onClaimTrivia }) => {
                     </div>
                 )}
             </div>
-
-            {selectedCard && (() => {
+            {selectedCard && (!previewingDaily || selectedCard.id===daily.id) && (() => {
                 const unlock = collection[selectedCard.id];
                 const category = TRIVIA_CATEGORIES.find(item => item.id === selectedCard.category);
                 const source = TRIVIA_SOURCES[selectedCard.category];
                 return (
-                    <div className="absolute inset-0 z-50 bg-black/85 flex items-center justify-center p-5" onClick={() => setSelectedCard(null)}>
-                        <div className={`w-full max-w-xs border-4 p-5 text-center ${unlock?.isSpecial ? 'bg-gradient-to-b from-purple-950 to-amber-950 border-yellow-400' : 'bg-[#2d2347] border-amber-500'}`} onClick={event => event.stopPropagation()}>
+                    <TriviaCardDialog key={selectedCard.id+(pack || '')} pack={pack} owned={!!unlock} special={!!unlock?.isSpecial}
+                        category={category} title={selectedCard.title} number={triviaNumbers.get(selectedCard.id)}
+                        onClose={()=>{setSelectedCard(null);setError('');}}>
+                            {pack && <p role="status" className="pack-result mb-2 font-retro text-sm font-bold">★ {unlock?.isSpecial?'金卡':'藍卡'}已永久收藏 · {ownedCount} / {TRIVIA_CARDS.length}</p>}
+                            {pack && unlock?.isSpecial && badge && <p className="mb-2 text-amber-200 text-xs">🏅 解鎖徽章「{badge}」 · 金卡 {gold}/{GOLD_TOTAL}</p>}
+                            {previewingDaily && <p className="trivia-preview-label">今日冷知識 · 限今天免費閱讀</p>}
                             <div className="text-5xl mb-3">{category?.icon}</div>
-                            <div className="font-pixel text-[9px] text-amber-300 mb-2">{category?.label} · {selectedCard.id}</div>
-                            <h3 className="font-pixel text-sm text-white mb-4 leading-relaxed">{selectedCard.title}</h3>
+                            <div className="font-retro text-sm text-amber-300 mb-2">{category?.label} · <b className="font-mono">{triviaNumbers.get(selectedCard.id)}</b></div>
+                            <h3 id="trivia-title" className="font-pixel text-sm text-white mb-4 leading-relaxed">{selectedCard.title}</h3>
                             <p className="font-retro text-base text-gray-200 leading-relaxed">{selectedCard.text}</p>
                             <div className="mt-4 pt-3 border-t border-white/10 font-retro text-[10px] text-gray-400 space-y-1">
-                                <p>取得方式：{unlock?.sourceLabel || (teacherPreview ? '教師預覽（尚未解鎖）' : '冒險獎勵')}</p>
+                                {!previewingDaily && <p>{unlock?.sourceLabel || (teacherPreview ? '教師預覽' : '已永久收藏')}</p>}
                                 <p>資料核對：{source?.label || '教學資料'}</p>
                                 {source?.url && <a href={source.url} target="_blank" rel="noreferrer" className="inline-block text-cyan-300 underline">查看核對來源</a>}
                             </div>
-                            <RPGButton onClick={() => setSelectedCard(null)} color="accent" className="w-full mt-4">收回收藏冊</RPGButton>
-                        </div>
-                    </div>
+                            {error && <p className="text-xs text-rose-200" role="alert">{error}</p>}
+                            {previewingDaily && <div className="trivia-daily-claim">
+                                <p>{choices.length?'每天午夜換題，收藏後隨時能看。':<>想永久收藏？用自選券指定 <b>{dailyNumber}</b>。</>}</p>
+                                {choices.length ? <button type="button" disabled={isClaiming}
+                                    onClick={()=>draw(choices[0],selectedCard.id)}>
+                                    用 1 張自選券收藏 {dailyNumber}
+                                    <small>持有 {choices.length} 張 · 開包揭曉卡色</small>
+                                </button> : <p>目前沒有自選券，本週學習滿 5 天或 7 天各得 1 張。</p>}
+                            </div>}
+                            {!teacherPreview && unlock && <div className="flex flex-wrap gap-2 justify-center mt-3">
+                                <button className="text-xs text-yellow-200 border border-amber-400 px-2 py-2 hover:bg-amber-900" disabled={isClaiming}
+                                    aria-pressed={favorites.includes(selectedCard.id)} onClick={()=>perform(()=>onFavorite(selectedCard.id),false)}>
+                                    {favorites.includes(selectedCard.id)?'★ 取消最愛':'☆ 加入最愛'}
+                                </button>
+                            </div>}
+                            <RPGButton onClick={()=>{setSelectedCard(null);setError('');}} color={previewingDaily?'dark':'accent'} className="w-full mt-3">{previewingDaily?'返回收藏冊':'收回收藏冊'}</RPGButton>
+                    </TriviaCardDialog>
                 );
             })()}
 
@@ -2676,345 +1711,146 @@ const TriviaAlbum = ({ onBack, userData, onClaimTrivia }) => {
     );
 };
 
-const WeeklyReport = ({ onBack, onOpenAlbum, onViewLoginCalendar, currentUserId, userData, onSaveArenaRoster }) => {
-    const [period, setPeriod] = useState('current');
-    const [students, setStudents] = useState([]);
-    const [sharedGroup, setSharedGroup] = useState(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [loadError, setLoadError] = useState(false);
-    const [refreshTick, setRefreshTick] = useState(0);
-    useEffect(() => {
-        const timer = setInterval(() => { if (document.visibilityState === 'visible') setRefreshTick(tick => tick + 1); }, 60000);
-        return () => clearInterval(timer);
-    }, []);
-    const rosterSaveRequestedRef = useRef(false);
-    const range = getTaipeiWeekRange(period === 'current' ? 0 : -1);
-    const rosterKey = String(range.startMs);
-    const groupAssignment = userData?.weeklyArenaGroupAssignments?.[rosterKey] || null;
-    const currentArenaTier = getArenaTier(
-        normalizeArenaTierProgress(userData?.arenaTierProgress).currentTier
-    );
+const checkInHelp = '每天最多 1 章。單人挑戰達 B 級，或錯題筆記本答對 5 個不同錯題。' +
+    '排位或休閒賽答對 5 題即可，答對 1～4 題可訂正全場錯題補打卡。全錯、掛機、中離不計。';
 
-    useEffect(() => {
-        let active = true;
-        setIsLoading(true);
-        setLoadError(false);
-        setSharedGroup(null);
-        const leaderboardQuery = query(collection(db, 'weeklyLeaderboard'), where('weekStart', '==', range.startMs));
-        const groupPromise = groupAssignment?.groupId
-            ? ensureWeeklyArenaGroupSimulation({ db, groupId: groupAssignment.groupId })
-                .catch(async error => {
-                    console.warn('共享競技小組整理失敗，改以唯讀方式載入。', error);
-                    return fetchWeeklyArenaGroup({ db, groupId: groupAssignment.groupId });
-                })
-            : Promise.resolve(null);
-        Promise.all([getDocs(leaderboardQuery), groupPromise])
-            .then(([snapshot, loadedGroup]) => {
-                if (!active) return;
-                const loaded = snapshot.docs.map(studentDoc => ({ id: studentDoc.id, ...studentDoc.data() }));
-                setStudents(loaded);
-                setSharedGroup(loadedGroup);
-                if (groupAssignment?.groupId && !loadedGroup) setLoadError(true);
-            })
-            .catch(error => {
-                console.error('讀取每週排行榜失敗', error);
-                if (active) setLoadError(true);
-            })
-            .finally(() => { if (active) setIsLoading(false); });
-        return () => { active = false; };
-    }, [range.startMs, groupAssignment?.groupId, refreshTick]);
-
-    const currentStats = getWeeklyStats(getArenaHistory(userData, range), range);
-    const previousStats = getWeeklyStats(getArenaHistory(userData, getTaipeiWeekRange(-1)), getTaipeiWeekRange(-1));
-    const publicEntries = students.map(toPublicArenaEntry);
-    const selfEntry = { id: currentUserId, maskedName: maskStudentName(userData?.studentName), weekly: currentStats };
-    const entriesWithSelf = [selfEntry, ...publicEntries.filter(student => student.id !== currentUserId)];
-    const storedRoster = userData?.weeklyArenaRosters?.[rosterKey];
-    const priorRoster = userData?.weeklyArenaRosters?.[String(range.startMs - WEEK_MS)];
-    const proposedRoster = buildArenaRoster(entriesWithSelf, currentUserId, currentStats.score, {
-        previousRoster: storedRoster || priorRoster,
-        weekStart: range.startMs,
-        referenceScore: Math.max(currentStats.score, previousStats.score),
-        seed: `${currentUserId}:${range.startMs}`
-    });
-    const storedRosterIsCurrent = isStoredArenaRosterValid(storedRoster);
-    const activeRoster = storedRosterIsCurrent ? storedRoster : proposedRoster;
-    const usesSharedGroup = Boolean(
-        range.startMs >= ARENA_TIER_ACTIVATION_WEEK_START
-        && groupAssignment?.groupId
-        && sharedGroup
-    );
-    const displayGroup = usesSharedGroup ? fillArenaGroupForDisplay(sharedGroup) : sharedGroup;
-    const arenaEntries = usesSharedGroup
-        ? buildSharedArenaEntries({
-            group: displayGroup,
-            publicEntries,
-            currentUserId,
-            currentUserEntry: selfEntry,
-            asOfMs: Math.min(arenaNow(), range.endMs - 1)
-        })
-        : getArenaEntriesForRoster({
-            userId: currentUserId,
-            userData,
-            range,
-            roster: activeRoster,
-            publicEntries,
-            asOfMs: Math.min(Date.now(), range.endMs - 1)
-        });
-    const leaderboard = sortArenaLeaderboard(arenaEntries);
-    const currentRank = leaderboard.findIndex(student => student.id === currentUserId) + 1;
-    const settledResult = userData?.weeklyArenaResults?.[rosterKey] || null;
-    const studentsWithAccuracy = arenaEntries.filter(student => student.weekly.hasAccuracy);
-    const classAverage = arenaEntries.length > 0 ? {
-        score: arenaEntries.reduce((sum, student) => sum + student.weekly.score, 0) / arenaEntries.length,
-        correct: arenaEntries.reduce((sum, student) => sum + student.weekly.correct, 0) / arenaEntries.length,
-        sessions: arenaEntries.reduce((sum, student) => sum + student.weekly.sessions, 0) / arenaEntries.length,
-        accuracy: studentsWithAccuracy.length > 0
-            ? studentsWithAccuracy.reduce((sum, student) => sum + student.weekly.accuracy, 0) / studentsWithAccuracy.length
-            : null
-    } : { score: 0, correct: 0, sessions: 0, accuracy: null };
-    const comparisonRows = [
-        { label: isArenaV2Week(range.startMs) ? '競技積分' : '累積戰力', mine: currentStats.score, average: classAverage.score, suffix: ' 分' },
-        { label: isDuelWeek(range.startMs) ? '有效場次' : isArenaV2Week(range.startMs) ? '通關場次' : '挑戰場次', mine: currentStats.sessions, average: classAverage.sessions, suffix: ' 場' },
-        { label: '答題準確率', mine: currentStats.hasAccuracy ? currentStats.accuracy : null, average: classAverage.accuracy, suffix: '%' }
-    ];
-    const currentIndex = Math.max(0, currentRank - 1);
-    const nextOpponent = currentIndex > 0 ? leaderboard[currentIndex - 1] : null;
-    const isChampion = currentRank === 1 && currentStats.sessions > 0;
-    const championTarget = usesSharedGroup
-        ? Math.max(currentStats.score, Number(nextOpponent?.weekly.score) || 0)
-        : (Number(activeRoster.targetScore) || roundArenaTarget(currentStats.score));
-    const pendingRewards = getAllPendingTriviaRewards(userData);
-    const todayCheckedIn = (userData?.engagement?.adventure?.dates || []).includes(getTaipeiDateKey());
-    const upcomingAchievement = getUpcomingAchievements(userData, 1)[0] || null;
-
-    useEffect(() => {
-        if (
-            period !== 'current'
-            || range.startMs >= ARENA_TIER_ACTIVATION_WEEK_START
-            || isLoading
-            || loadError
-            || storedRosterIsCurrent
-            || !onSaveArenaRoster
-            || rosterSaveRequestedRef.current
-        ) return;
-        rosterSaveRequestedRef.current = true;
-        onSaveArenaRoster(range.startMs, proposedRoster);
-    }, [period, isLoading, loadError, storedRosterIsCurrent, onSaveArenaRoster, range.startMs, proposedRoster]);
-
-    return (
-        <div
-            className="arena-tier-shell flex flex-col h-full text-white"
-            data-arena-frame={currentArenaTier.frame}
-            style={getArenaTierStyle(currentArenaTier.id)}
-        >
-            <div className="arena-tier-header flex items-center justify-between p-3 border-b-4">
-                <RPGButton onClick={onBack} color="dark" className="px-2"><ArrowLeft size={16} /></RPGButton>
-                <div className="text-center">
-                    <h2 className="arena-tier-text font-pixel text-sm">每週冒險戰報</h2>
-                    <p className="font-retro text-[10px] text-gray-300">{currentArenaTier.shortLabel} · WEEKLY REPORT</p>
-                </div>
-                <div className="flex items-center gap-1">
-                    <ArenaTierBadge tier={currentArenaTier.id} size="sm" showLabel={false} />
-                    <button onClick={onViewLoginCalendar} className="weekly-report-calendar-button w-8 h-8 flex items-center justify-center" title="冒險打卡日曆" aria-label="打開冒險打卡日曆">
-                        <CalendarDays size={17} />
-                    </button>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-2 bg-black/50 border-b-2 border-yellow-500/30">
-                <button onClick={() => setPeriod('current')} style={period === 'current' ? { backgroundColor: currentArenaTier.colors.primary, color: '#09050f' } : undefined} className={`py-2 font-pixel text-[10px] ${period === 'current' ? '' : 'text-gray-400'}`}>本週累積</button>
-                <button onClick={() => setPeriod('previous')} style={period === 'previous' ? { backgroundColor: currentArenaTier.colors.secondary, color: currentArenaTier.colors.glow } : undefined} className={`py-2 font-pixel text-[10px] ${period === 'previous' ? '' : 'text-gray-400'}`}>上週結算</button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-3 space-y-4">
-                <ArenaTierGuide currentTierId={currentArenaTier.id} v2={isArenaV2Week(range.startMs)} />
-                {groupAssignment?.tier && groupAssignment.tier !== currentArenaTier.id && <p className="text-xs text-amber-200">目前牌位：{currentArenaTier.label} · 本週仍在{getArenaTier(groupAssignment.tier).label}組，下週重新配對。</p>}
-
-                <section className="border-4 border-cyan-400/60 bg-gradient-to-br from-cyan-950/80 to-purple-950/80 p-3 shadow-xl">
-                    <div className="flex justify-between items-center mb-3">
-                        <h3 className="font-pixel text-xs text-cyan-300">本日打卡</h3>
-                        <button onClick={onViewLoginCalendar} className="font-retro text-[10px] text-cyan-300 hover:text-white">
-                            查看日曆 ›
-                        </button>
-                    </div>
-                    <p className="font-retro text-[10px] text-gray-400 mb-3">台北時間每日計算一次</p>
-                    <div className={`border-2 p-3 text-center ${todayCheckedIn ? 'border-green-400 bg-green-950/50' : 'border-yellow-400 bg-yellow-950/35'}`}>
-                        <div className={`font-pixel text-2xl ${todayCheckedIn ? 'text-green-300' : 'text-yellow-300'}`}>{todayCheckedIn ? '1 / 1' : '0 / 1'}</div>
-                        <div className="font-retro text-[10px] text-gray-200 mt-2">{todayCheckedIn ? '今日打卡已完成' : '今日尚未完成打卡'}</div>
-                    </div>
-                    <p className={`font-retro text-[11px] mt-3 leading-relaxed ${todayCheckedIn ? 'text-green-200' : 'text-yellow-100'}`}>
-                        {isDuelWeek(arenaNow()) ? (todayCheckedIn ? '✓ 今日打卡已完成' : '單人取得 B 級以上或打完 1 場即時對戰，就能打卡。') : todayCheckedIn ? '✓ 今日已完成一場遊戲並取得 B 級以上。' : '完成一場遊戲並取得 B 級以上，即可完成今日打卡。'}
-                    </p>
-                    {todayCheckedIn && upcomingAchievement && (
-                        <div className="mt-3 border-2 border-purple-400/50 bg-black/35 p-3">
-                            <div className="font-pixel text-[9px] text-purple-300">最接近完成的成就</div>
-                            <div className="font-retro text-xs text-white mt-2">
-                                {upcomingAchievement.icon} {upcomingAchievement.title}還差 {upcomingAchievement.remaining} {upcomingAchievement.unit}
-                            </div>
-                            <div className="font-pixel text-[10px] text-cyan-300 mt-2">{upcomingAchievement.current} / {upcomingAchievement.next}</div>
-                        </div>
-                    )}
-                </section>
-
-                <section className="arena-tier-feature border-4 p-4 shadow-xl">
-                    <div className="flex justify-between items-start gap-3">
-                        <div>
-                            <p className="font-pixel text-[10px] text-yellow-300">{period === 'current' ? (isArenaV2Week(range.startMs) ? '本週競技積分' : '本週累積戰力') : '上週最終戰績'}</p>
-                            <p className="font-retro text-[11px] text-gray-300 mt-1">{formatWeekRange(range)} · 週一至週日</p>
-                        </div>
-                        <div className="text-right">
-                            <div className="font-pixel text-3xl text-yellow-300">{currentStats.score}</div>
-                            <div className="font-retro text-[10px] text-yellow-100">{isArenaV2Week(range.startMs) ? '競技積分' : '累積戰力'}</div>
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 mt-4 text-center">
-                        <div className="bg-black/35 border border-white/10 p-2"><div className="font-pixel text-lg text-cyan-300">{currentStats.sessions}</div><div className="font-retro text-[10px] text-gray-300">挑戰場次</div></div>
-                        <div className="bg-black/35 border border-white/10 p-2"><div className="font-pixel text-lg text-green-300">{currentStats.hasAccuracy ? `${Math.round(currentStats.accuracy)}%` : '—'}</div><div className="font-retro text-[10px] text-gray-300">準確率</div></div>
-                        <div className="bg-black/35 border border-white/10 p-2"><div className="font-pixel text-lg text-purple-300">{currentStats.activeDays}</div><div className="font-retro text-[10px] text-gray-300">活躍天數</div></div>
-                    </div>
-                    <p className="font-retro text-[10px] text-gray-400 mt-3">
-                        {isArenaV2Week(range.startMs) ? `每週一 00:00 結算；${getArenaScoringRuleLabel(range.startMs)}。同分依採計正確率與參賽天數排序。` : period === 'current' ? '每週一 00:00 重新累積，週日 23:59 結算。' : '排行依每場分數加總；同分時依準確率與挑戰場次排序。'}
-                    </p>
-                </section>
-
-                {period === 'previous' && settledResult && (
-                    <section className="border-4 border-blue-500/60 bg-gradient-to-br from-blue-950/80 to-purple-950/70 p-4 text-center">
-                        <div className="font-pixel text-[9px] text-blue-300">上週固定競技小隊結算</div>
-                        {settledResult.participated ? (
-                            <>
-                                <div className="font-pixel text-3xl text-white mt-3">第 {settledResult.rank} 名</div>
-                                <div className="font-retro text-xs text-gray-300 mt-2">
-                                    {settledResult.score} 分 · 共 {settledResult.participantCount} 人
-                                </div>
-                                <div className="font-retro text-xs text-amber-300 mt-2">
-                                    {settledResult.rewardCount > 0
-                                        ? `獲得 ${settledResult.rewardCount} 次冷知識抽卡`
-                                        : '本週沒有額外抽卡獎勵'}
-                                </div>
-                            </>
-                        ) : (
-                            <>
-                                <div className="font-pixel text-lg text-gray-300 mt-3">上週未參賽</div>
-                                <div className="font-retro text-xs text-gray-500 mt-2">沒有產生競技小隊名次</div>
-                            </>
-                        )}
-                        <ArenaTierResult data={settledResult} className="mt-4" />
-                    </section>
-                )}
-
-                <section className="border-2 border-purple-400/50 bg-black/30 p-3">
-                    <div className="flex items-center justify-between mb-3">
-                        <h3 className="font-pixel text-xs text-purple-200">我和同級冒險者</h3>
-                        <span className="font-retro text-[10px] text-gray-400">{arenaEntries.length} 人競技小隊</span>
-                    </div>
-                    <div className="space-y-3">
-                        {comparisonRows.map(row => {
-                            const mineValue = row.mine ?? 0;
-                            const averageValue = row.average ?? 0;
-                            const scale = Math.max(mineValue, averageValue, 1);
-                            const formatValue = value => value === null ? '—' : `${Math.round(value)}${row.suffix}`;
-                            return (
-                                <div key={row.label}>
-                                    <div className="flex justify-between font-retro text-[11px] mb-1">
-                                        <span>{row.label}</span>
-                                        <span className="text-cyan-300">我 {formatValue(row.mine)} · 小隊平均 {formatValue(row.average)}</span>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <div className="h-2 bg-black/70"><div className="h-full bg-cyan-400" style={{ width: `${(mineValue / scale) * 100}%` }}></div></div>
-                                        <div className="h-1 bg-black/70"><div className="h-full bg-purple-400" style={{ width: `${(averageValue / scale) * 100}%` }}></div></div>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
-
-                <section className="arena-tier-panel border-2 bg-black/30 overflow-hidden">
-                    <div className="flex items-center justify-between p-3 border-b border-yellow-500/30">
-                        <div>
-                            <h3 className="font-pixel text-xs text-yellow-300">每週聯賽</h3>
-                            <p className="font-retro text-[9px] text-gray-400 mt-1">為保護隱私，競技場名稱一律使用代稱顯示。</p>
-                            <p className="font-retro text-[8px] text-gray-600 mt-0.5">
-                                {usesSharedGroup ? '同階級玩家共用同一張排行榜與結算結果' : '系統會依照近期冒險進度，安排實力接近的對手'}
-                            </p>
-                        </div>
-                        <span className="font-retro text-[10px] text-gray-400">{usesSharedGroup ? '同階聯賽' : '本週對手固定'}</span>
-                    </div>
-                    {isArenaV2Week(range.startMs) && <ArenaScoreSummary stats={currentStats}
-                        tier={groupAssignment?.tier || currentArenaTier.id} nowMs={Math.min(arenaNow(), range.endMs - 1)} rank={currentRank} />}
-                    {!isArenaV2Week(range.startMs) && <p className="p-3 text-xs text-cyan-200">10 月 19 日起：通關才計分，10 題成績 × 2，每天最高 5 回、每週最高 5 天。</p>}
-                    {isLoading ? (
-                        <div className="p-5 text-center font-retro text-sm text-gray-400 animate-pulse">載入班級戰績...</div>
-                    ) : loadError ? (
-                        <div className="p-5 text-center font-retro text-sm text-gray-400">目前無法讀取競技場，個人戰報仍可正常使用。</div>
-                    ) : currentStats.sessions === 0 && leaderboard.length <= 1 ? (
-                        <div className="p-5 text-center font-retro text-sm text-gray-400">這一週還沒有人完成挑戰，搶下第一名吧！</div>
-                    ) : (
-                        <div>
-                            {leaderboard.map((student, index) => {
-                                const isMe = student.id === currentUserId;
-                                return (
-                                    <div key={student.id} className={`grid grid-cols-[2rem_1fr_auto] items-center gap-2 px-3 py-2 border-b border-white/10 ${isMe ? 'arena-tier-self' : ''}`}>
-                                        <span className={`font-pixel text-sm ${index < 3 ? 'text-yellow-300' : 'text-gray-400'}`}>#{index + 1}</span>
-                                        <div className="min-w-0 flex items-center gap-2">
-                                            {isMe && <ArenaTierBadge tier={currentArenaTier.id} size="sm" showLabel={false} />}
-                                            <div className="min-w-0"><div className="font-retro text-sm truncate">{isMe ? `我 · ${currentArenaTier.shortLabel}` : student.maskedName}</div><div className="font-retro text-[9px] text-gray-500">{student.weekly.hasAccuracy ? `準確率 ${Math.round(student.weekly.accuracy)}%` : `${student.weekly.sessions} 場挑戰`}</div></div>
-                                        </div>
-                                        <span className="font-pixel text-xs text-yellow-300">{student.weekly.score} 分</span>
-                                    </div>
-                                );
-                            })}
-                            <div className={`p-3 border-t-2 ${isChampion ? 'bg-yellow-950/50 border-yellow-500/50' : 'bg-purple-950/40 border-purple-500/40'}`}>
-                                {isChampion ? (
-                                    <>
-                                        <div className="font-pixel text-[10px] text-yellow-300">👑 守擂中 · 第一名屬於你</div>
-                                        <p className="font-retro text-xs text-gray-300 mt-1">
-                                            {isArenaV2Week(range.startMs) ? '保持領先，並達到積分與參賽天數門檻，才能在週結算晉級。' : currentStats.score >= championTarget ? `本週越級目標 ${championTarget} 分已達成！本週門檻不會再提高。` : `本週越級目標：${championTarget} 分（還差 ${championTarget - currentStats.score} 分）`}
-                                        </p>
-                                    </>
-                                ) : nextOpponent ? (
-                                    <>
-                                        <div className="font-pixel text-[10px] text-purple-300">下一位對手：{nextOpponent.maskedName}</div>
-                                        <p className="font-retro text-xs text-gray-300 mt-1">再獲得 {Math.max(0, nextOpponent.weekly.score - currentStats.score + 1)} 分即可超越</p>
-                                    </>
-                                ) : null}
-                            </div>
-                        </div>
-                    )}
-                </section>
-
-                <section className={`border-4 p-4 text-center ${pendingRewards.length > 0 ? 'border-amber-400/60 bg-amber-950/35' : 'border-gray-600 bg-black/30'}`}>
-                    <div className="text-3xl mb-2">📚</div>
-                    <h3 className="font-pixel text-xs text-amber-300">冷知識收藏冊</h3>
-                    <p className="font-retro text-xs text-gray-300 mt-2">
-                        {pendingRewards.length > 0
-                            ? `有 ${pendingRewards.length} 次待抽獎勵，請到收藏冊抽取。`
-                            : '目前沒有待抽獎勵，可以到收藏冊看看已收集的冷知識。'}
-                    </p>
-                    <RPGButton onClick={onOpenAlbum} color={pendingRewards.length > 0 ? 'success' : 'accent'} className="w-full mt-3">
-                        <Book size={14} /> {pendingRewards.length > 0 ? '前往收藏冊抽卡' : '查看冷知識收藏冊'}
-                    </RPGButton>
-                </section>
-            </div>
+const StreakBadges = ({tracker = {}}) => (
+    <section className="border-2 border-amber-500/40 p-3 text-xs bg-black/20">
+        <h3 className="text-amber-200 font-bold">連續學習成就 · 最佳 {tracker.bestStreak || 0} 天</h3>
+        <div className="grid grid-cols-3 gap-1 mt-2">
+            {streakGoals.map(([goal,title])=>{
+                const earned = tracker.bestStreak>=goal;
+                return <div key={goal} className={'text-center border py-2 text-[11px] '+(earned?'border-amber-400 text-amber-200 bg-amber-950':'border-gray-600 text-gray-300')}>
+                    {earned?'✓ ':''}{goal} 天<br/>{title}
+                </div>;
+            })}
         </div>
-    );
+        <p className="mt-2 text-gray-300">中斷只會重算連續天數，已獲得的成就和累積天數都會保留。</p>
+    </section>
+);
+
+const StarProgress = ({ stars }) => {
+    const next = starGoals.find(([goal])=>goal>stars);
+    return <section className="border-2 border-amber-400/50 bg-black/30 p-3 text-xs text-gray-200 space-y-2">
+        <h3 className="text-amber-200 font-bold flex flex-wrap gap-x-1 justify-between">★ 全勤星星 × {stars}
+            <span>{next?'再 '+(next[0]-stars)+' 顆解鎖'+next[1]:'已全部解鎖'}</span>
+        </h3>
+        <p>每週學習滿 7 天得 1 顆，永久累積，不必連續。</p>
+        <div className="grid grid-cols-2 gap-1">{starGoals.map(([goal,label])=>
+            <div key={goal} className={'border py-1.5 px-1 flex justify-center gap-1 '+(stars>=goal?'bg-amber-950 text-amber-200 border-amber-500':'border-gray-600')}>
+                <span>{stars>=goal?'✓ ':''}{goal}★</span><span>{label}</span>
+            </div>)}</div>
+        <p className="text-gray-300">徽章、頭框和光環會自動顯示在競技場入口，英雄可在角色圖鑑裝備。</p>
+    </section>;
 };
 
-const LoginStampModal = ({ data, onClose }) => {
+
+const WeeklyReport = ({ onBack, onOpenAlbum, onViewLoginCalendar, userData }) => {
+    const [offset,setOffset] = useState(0);
+    const range = getTaipeiWeekRange(offset);
+    const stats = weeklyLearning(userData, range);
+    const tracker = userData.engagement?.adventure || {};
+    const progress = studyProgress(tracker,arenaNow());
+    const today = getTaipeiDateKey();
+    const checked = tracker.dates?.includes(today);
+    const pending = getAllPendingTriviaRewards(userData);
+    const special = pending.filter(ticket=>ticket.choice).length;
+    const reviews = userData.engagement?.reviews?.[today]?.notes?.length || 0;
+    return <div className="flex flex-col h-full bg-[#171229] text-white">
+        <header className="flex items-center justify-between p-3 bg-black/50 border-b-4 border-amber-500/60">
+            <RPGButton onClick={onBack} color="dark" className="px-2" aria-label="回世界地圖"><ArrowLeft size={16}/></RPGButton>
+            <div className="text-center"><h2 className="font-pixel text-amber-300 text-sm">冒險週報</h2>
+                <p className="font-retro text-xs text-gray-300">{formatWeekRange(range)}</p></div>
+            <button onClick={onViewLoginCalendar} className="p-2 text-cyan-300 hover:text-white" aria-label="打開冒險打卡日曆"><CalendarDays size={20}/></button>
+        </header>
+        <div className="grid grid-cols-2 bg-black/50 text-xs border-b-2 border-amber-500/40">
+            {['本週累積','上週回顧'].map((label,i)=><button key={label} aria-pressed={offset===-i} className={'py-2 '+(offset===-i?'bg-amber-400 text-black':'text-gray-200 hover:text-white')} onClick={()=>setOffset(-i)}>{label}</button>)}
+        </div>
+        <div key={offset} className="flex-1 overflow-y-auto p-3 space-y-3 text-xs font-retro">
+            <section className="border-2 border-cyan-400/60 bg-gradient-to-br from-cyan-950/80 to-purple-950/80 p-3">
+                <div className="flex items-center justify-between text-cyan-200">
+                    <b>學習 {stats.count} 天</b>
+                    <button onClick={onViewLoginCalendar} className="hover:text-white">{offset?'查看日曆':checked?'✓ 今日已打卡':'今日尚未打卡'} ›</button>
+                </div>
+                <div className="grid grid-cols-7 gap-1 my-2">
+                    {stats.days.map((day,i)=><div key={day.date} className={'text-center py-1 border '+(day.stamped?'text-cyan-200 border-cyan-400 bg-cyan-900':'border-purple-400/40 text-gray-300')}>
+                        {'一二三四五六日'[i]}<br/>{day.stamped?'✓':day.date.slice(-2)}
+                    </div>)}
+                </div>
+                {!offset && <p>累積 {tracker.totalDays || 0} 天　連續 {activeStreak(tracker,arenaNow())} 天　最佳 {tracker.bestStreak || 0} 天</p>}
+            </section>
+            <section className="border-2 border-amber-400/60 bg-black/30 p-3 space-y-2">
+                <h3 className="font-bold text-amber-200">冷知識收藏</h3>
+                {range.startMs>=userData.adventureBook?.firstWeek ?
+                    <div className="grid grid-cols-3 gap-1">{weeklyGoals.map(goal=>
+                        <div key={goal} className={'border text-center py-1 '+(stats.count>=goal?'text-amber-200 bg-amber-950 border-amber-400':'text-gray-300 border-gray-600')}>
+                            {stats.count>=goal?'✓ ':''}{goal} 天<br/>{goal===7?'自選券＋★':goal===5?'自選券':'隨機券'}
+                        </div>)}</div> : <p>舊週已取得的獎勵保留在收藏冊。</p>}
+                {!offset && <>
+                    <div className="flex items-center justify-between gap-1 text-amber-100">
+                        <span>跨週累積 {progress.days} 天{progress.days>=repeatDays?' · 已得 '+Math.floor(progress.days/repeatDays)+' 張':''}</span>
+                        <span className="flex gap-1" role="img" aria-label={`下一張隨機券進度 ${progress.remainder} / ${repeatDays} 天`}>{Array.from({length:repeatDays},(_,i)=>
+                            <i key={i} className={'h-2 w-3 border border-amber-400 '+(i<progress.remainder?'bg-amber-300':'')}/>)}</span>
+                    </div>
+                    <p>每滿 {repeatDays} 天多得 1 張隨機券，換週不歸零。</p>
+                    <p className="text-amber-200">{weeklyHint(stats.count,checked,arenaNow(),progress.remainder)}</p>
+                </>}
+                <button className="w-full border border-amber-500/70 text-amber-200 p-2 hover:bg-amber-900" onClick={onOpenAlbum}>
+                    收藏冊 › 隨機券 {pending.length-special} · 自選券 {special}
+                </button>
+            </section>
+            <section className="border-2 border-purple-400/50 p-3 bg-black/30">
+                <h3 className="text-purple-200 font-bold mb-2 flex justify-between items-center">
+                    <span>{offset?'上週':'本週'}學習成果</span>
+                    <span className="text-[11px] font-normal text-gray-300">{formatWeekRange(range)}</span>
+                </h3>
+                {[[ '完成挑戰',stats.sessions+' 場（單人 '+stats.solo+' · 對戰 '+stats.duels+'）'],
+                  ['答對題數',stats.total ? stats.correct+' / '+stats.total+' 題':'尚無紀錄'],
+                  ['答題正確率',stats.total ? Math.round(100*stats.correct/stats.total)+'%':'—'],
+                  ['答對不同單字',stats.words+' 個'],['完成訂正',stats.corrections+' 題'],['S 級挑戰',stats.sCount+' 場']
+                ].map(([label,value])=><p key={label} className="flex justify-between py-1 border-b border-white/10"><span>{label}</span><b>{value}</b></p>)}
+                <p className="text-[11px] mt-2 text-gray-300">不同單字及每日訂正從新版開始記錄。</p>
+            </section>
+            {!offset && <StarProgress stars={progress.stars}/>}
+            {!offset && <><p className="leading-5 text-gray-200">{checkInHelp} 今日筆記本訂正 {Math.min(5,reviews)} / 5 題。</p>
+                <StreakBadges tracker={tracker}/></>}
+        </div>
+    </div>;
+};
+
+const LoginStampModal = ({ data, onClose, onAlbum }) => {
+    const dialog = useRef(null);
+    useEffect(()=>{
+        if (!data) return;
+        const element=dialog.current;
+        element.showModal();
+        if (data.awards.length) playSound('paired');
+        return ()=>element.close();
+    },[data]);
     if (!data) return null;
     const totalDays = Number(data.totalDays) || 0;
-    const reachedMilestone = ADVENTURE_MILESTONES.includes(totalDays) ? totalDays : null;
-    const nextMilestone = ADVENTURE_MILESTONES.find(milestone => milestone > totalDays);
+    const rewarded = data.awards.length>0;
     const dateLabel = new Intl.DateTimeFormat('zh-TW', {
         timeZone: 'Asia/Taipei', month: 'long', day: 'numeric', weekday: 'short'
-    }).format(new Date());
+    }).format(data.at);
     return (
-        <div className="absolute inset-0 z-[80] bg-black/80 flex items-center justify-center p-5" onClick={onClose}>
-            <div className="login-stamp-card w-full max-w-xs border-4 border-cyan-300 bg-gradient-to-b from-[#fff8dc] to-[#ead7a4] text-[#2d2347] p-5 text-center shadow-2xl" onClick={event => event.stopPropagation()}>
+        <dialog ref={dialog} aria-label="冒險打卡成功" className="m-auto bg-transparent w-full max-w-sm p-4 backdrop:bg-black/80 open:flex justify-center" onCancel={onClose} onClick={onClose}>
+            <div className="login-stamp-card max-h-full overflow-y-auto w-full max-w-xs border-4 border-cyan-300 bg-gradient-to-b from-[#fff8dc] to-[#ead7a4] text-[#2d2347] p-5 text-center shadow-2xl" onClick={event => event.stopPropagation()}>
+                {rewarded ? <>
+                    <p className="font-retro text-sm">{dateLabel} · 本週第 {data.weekDays} 天</p>
+                    <div className="study-chest" aria-hidden="true"><i/>★</div>
+                    <h3 className="font-retro font-bold text-xl text-purple-900">打卡成功！獲得獎勵</h3>
+                    <div role="status" className="border-2 border-amber-700 bg-white/60 p-2 mt-3 font-retro font-bold text-purple-800">
+                        {data.awards.map(label=><p key={label}>{label}</p>)}
+                    </div>
+                    <p className="font-retro text-sm mt-2">
+                        {data.remainder===0?'跨週滿 5 天加碼 · ':''}{data.milestone?'里程碑':'累積'} {totalDays} 天{data.stars>0?' · ★ '+data.stars:''}
+                    </p>
+                    <button className="mt-3 w-full min-h-11 border-2 border-purple-950 bg-purple-800 text-white font-retro font-bold hover:bg-purple-700 focus-visible:ring-4 focus-visible:ring-cyan-500" onClick={onAlbum}>前往冷知識收藏冊 ›</button>
+                </> : <>
                 <div className="mx-auto w-20 border-4 border-[#2d2347] bg-white shadow-lg">
                     <div className="bg-red-600 text-white font-pixel text-[8px] py-1">TODAY</div>
-                    <div className="font-pixel text-2xl py-3">{new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', day: '2-digit' }).format(new Date())}</div>
+                    <div className="font-pixel text-2xl py-3">{new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', day: '2-digit' }).format(data.at)}</div>
                 </div>
                 <p className="font-retro text-sm mt-2">{dateLabel}</p>
                 <div className="login-stamp-mark mx-auto my-4 w-28 h-28 rounded-full border-[6px] border-red-600 text-red-600 flex flex-col items-center justify-center -rotate-12 bg-white/40">
@@ -3027,12 +1863,9 @@ const LoginStampModal = ({ data, onClose }) => {
                     <div className="font-retro text-sm">已累積冒險 {totalDays} 天</div>
                 </div>
                 <p className="font-retro text-sm font-bold text-purple-800 mt-3">
-                    {reachedMilestone
-                        ? `達成「累積冒險 ${reachedMilestone} 天」！抽卡已放入每週戰報。`
-                        : nextMilestone
-                            ? `再冒險 ${nextMilestone - totalDays} 天即可取得下一枚徽章`
-                            : '所有累積冒險徽章都已解鎖！'}
+                    {weeklyHint(data.weekDays,true,data.at,data.remainder)}
                 </p>
+                </>}
                 <button
                     onClick={onClose}
                     className="mt-5 w-full min-h-12 border-4 border-[#2d2347] bg-gradient-to-b from-red-500 to-red-700 text-white shadow-[4px_4px_0_#2d2347] active:translate-x-1 active:translate-y-1 active:shadow-none transition-transform font-retro font-bold text-base flex items-center justify-center gap-2 focus:outline-none focus:ring-4 focus:ring-cyan-500/60"
@@ -3042,90 +1875,7 @@ const LoginStampModal = ({ data, onClose }) => {
                     <ChevronRight size={18} aria-hidden="true" />
                 </button>
             </div>
-        </div>
-    );
-};
-
-const WeeklyArenaSettlementModal = ({ data, onPrimary, onLater }) => {
-    const [revealed, setRevealed] = useState(false);
-    if (!data) return null;
-
-    const rankMessages = {
-        1: { icon: '👑', title: '小隊冠軍！', color: 'text-yellow-300' },
-        2: { icon: '🥈', title: '勇者亞軍！', color: 'text-slate-200' },
-        3: { icon: '🥉', title: '躋身前三名！', color: 'text-orange-300' }
-    };
-    const rankMessage = rankMessages[data.rank] || {
-        icon: '⚔️',
-        title: `上週競技小隊第 ${data.rank} 名`,
-        color: 'text-blue-300'
-    };
-    const rangeLabel = formatWeekRange({ startMs: data.weekStart, endMs: data.weekEnd });
-    const settlementTier = getArenaTier(data.tierAfter || data.tier || 'unranked');
-
-    return (
-        <div className="absolute inset-0 z-[90] bg-black/85 flex items-center justify-center p-5">
-            <div
-                className="arena-tier-shell w-full max-w-xs text-white p-5 text-center"
-                data-arena-frame={settlementTier.frame}
-                style={getArenaTierStyle(settlementTier.id)}
-            >
-                {!revealed ? (
-                    <>
-                        <div className="flex justify-center mb-4"><ArenaTierBadge tier={settlementTier.id} size="lg" /></div>
-                        <p className="arena-tier-text font-pixel text-[9px]">{rangeLabel}</p>
-                        <h3 className="font-pixel text-sm text-white mt-3 leading-relaxed">上週競技場已結算！</h3>
-                        <p className="font-retro text-sm text-gray-300 mt-3 leading-relaxed">
-                            點擊查看你在競技小隊中的最終名次
-                        </p>
-                        <RPGButton onClick={() => setRevealed(true)} color="primary" className="w-full mt-5 py-3">
-                            揭曉名次
-                        </RPGButton>
-                    </>
-                ) : (
-                    <>
-                        {data.participated ? (
-                            <>
-                                <div className="text-6xl mb-3">{rankMessage.icon}</div>
-                                <p className={`font-pixel text-sm leading-relaxed ${rankMessage.color}`}>{rankMessage.title}</p>
-                                <div className="font-pixel text-4xl text-white mt-4">第 {data.rank} 名</div>
-                                <p className="font-retro text-sm text-gray-300 mt-3">
-                                    上週累積 {data.score} 分 · 共 {data.participantCount} 人
-                                </p>
-                                {data.rewardCount > 0 ? (
-                                    <div className="border-2 border-amber-400 bg-amber-950/50 p-3 mt-4">
-                                        <div className="font-pixel text-lg text-amber-300">+{data.rewardCount} 次</div>
-                                        <div className="font-retro text-xs text-amber-100 mt-1">冷知識抽卡獎勵</div>
-                                    </div>
-                                ) : (
-                                    <p className="font-retro text-sm text-blue-200 mt-4">
-                                        新的一週已開始，再向前三名發起挑戰吧！
-                                    </p>
-                                )}
-                            </>
-                        ) : (
-                            <>
-                                <div className="text-6xl mb-3">🌙</div>
-                                <h3 className="font-pixel text-lg text-gray-300">上週未參賽</h3>
-                                <p className="font-retro text-sm text-gray-400 mt-3 leading-relaxed">
-                                    上週沒有完成挑戰，因此不顯示競技小隊名次。
-                                </p>
-                            </>
-                        )}
-                        <ArenaTierResult data={data} className="mt-4" />
-
-                        <div className="grid grid-cols-1 gap-2 mt-5">
-                            <RPGButton onClick={onPrimary} color={data.rewardCount > 0 ? 'success' : 'accent'} className="w-full py-3">
-                                {data.rewardCount > 0 ? '前往收藏冊抽卡' : '查看上週戰報'}
-                            </RPGButton>
-                            <button onClick={onLater} className="w-full min-h-11 border-2 border-blue-500/60 bg-black/30 text-blue-200 hover:bg-blue-950 font-retro text-sm">
-                                {data.rewardCount > 0 ? '稍後再抽' : '開始本週冒險'}
-                            </button>
-                        </div>
-                    </>
-                )}
-            </div>
-        </div>
+        </dialog>
     );
 };
 
@@ -3163,7 +1913,7 @@ const LoginCalendar = ({ onBack, userData }) => {
     return (
         <div className="flex flex-col h-full bg-[#171229] text-white">
             <div className="flex items-center justify-between p-3 border-b-4 border-cyan-500/60 bg-black/50">
-                <RPGButton onClick={onBack} color="dark" className="px-2"><ArrowLeft size={16} /></RPGButton>
+                <RPGButton onClick={onBack} color="dark" aria-label="回冒險週報" className="px-2"><ArrowLeft size={16} /></RPGButton>
                 <div className="text-center">
                     <h2 className="font-pixel text-sm text-cyan-300">冒險打卡日曆</h2>
                     <p className="font-retro text-[10px] text-gray-400">ADVENTURE CHECK-IN · 台北時間</p>
@@ -3217,7 +1967,7 @@ const LoginCalendar = ({ onBack, userData }) => {
                         </>
                     ) : <p className="font-retro text-xs text-gray-500">點擊日期查看冒險打卡紀錄。</p>}
                 </div>
-                <p className="font-retro text-[10px] text-gray-500 mt-3 leading-relaxed">{isDuelWeek(arenaNow()) ? '單人達 B 級或對戰完賽即可打卡，每天 1 次。' : '當天完成一場遊戲並取得 B 級以上，即可打卡；每天最多計算一次。'}</p>
+                <p className="font-retro text-[11px] text-gray-300 mt-3 leading-relaxed">{checkInHelp}</p>
             </div>
         </div>
     );
@@ -3225,6 +1975,7 @@ const LoginCalendar = ({ onBack, userData }) => {
 
 const AchievementHall = ({ onBack, userData }) => {
     const stats = getAchievementStats(userData);
+    const {gold}=collectionCounts(userData?.triviaCollection);
     const claims = userData?.triviaRewardClaims || {};
     const legacyWordCount = new Set(userData?.discoveredWordIds || []).size;
     const legacyUnlocked = LEGACY_WORD_MILESTONES.filter(milestone => legacyWordCount >= milestone);
@@ -3238,8 +1989,20 @@ const AchievementHall = ({ onBack, userData }) => {
             </div>
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
                 <p className="font-retro text-xs text-gray-300 border-2 border-cyan-500/30 bg-cyan-950/30 p-3">
-                    每達成一個成就，就會獲得 1 次冷知識抽卡；抽卡統一放在每週戰報最底下。
+                    累積冒險、通關及收藏成就可到冷知識收藏冊領券。連續學習成就永久保留。
                 </p>
+                <StarProgress stars={studyProgress(userData.engagement?.adventure,arenaNow()).stars}/>
+                <StreakBadges tracker={userData.engagement?.adventure}/>
+                <section className="border-2 border-amber-400/50 bg-amber-950/20 p-3 text-xs" aria-label="金卡收藏徽章">
+                    <h3 className="text-amber-200 font-bold">★ 金卡收藏 {gold} / {GOLD_TOTAL}</h3>
+                    <p className="mt-1 text-gray-300">每人有 {GOLD_TOTAL} 張金卡，卡號各自固定。兩種券都能抽到金卡。</p>
+                    <div className="trivia-badges mt-2">
+                        {goldBadges.map(([goal,title])=>
+                            <p key={goal} className={gold>=goal?'text-yellow-200':'text-gray-300'}>
+                                <span>{gold>=goal?'✓':'◇'} {goal} 張</span>{title}
+                            </p>)}
+                    </div>
+                </section>
                 <div className="grid grid-cols-3 gap-2 font-retro text-[10px] text-center">
                     <div className="border border-purple-300 bg-purple-800/70 py-2 text-white">✓ 已達成</div>
                     <div className="border border-cyan-300 bg-cyan-950/70 py-2 text-cyan-100">● 進行中</div>
@@ -3273,7 +2036,7 @@ const AchievementHall = ({ onBack, userData }) => {
                                     const inProgress = !unlocked && milestone === next;
                                     const isSpecial = section.special.includes(milestone);
                                     const rewardKey = getAchievementRewardKey(section.id, milestone);
-                                    const rewardClaimed = Boolean(claims[rewardKey]);
+                                    const rewardClaimed = !!claims[rewardKey] && (!claims[rewardKey].splitGold || !!claims[rewardKey+':gold']);
                                     return (
                                         <div key={milestone} className={`aspect-square border-2 flex flex-col items-center justify-center text-center mt-3 ${unlocked ? isSpecial ? 'achievement-special border-yellow-300 text-yellow-100' : 'bg-purple-800/70 border-purple-300 text-white' : inProgress ? 'bg-cyan-950/70 border-cyan-300 text-cyan-100 shadow-[0_0_10px_rgba(34,211,238,0.35)]' : 'bg-black/50 border-gray-700 text-gray-600'}`} title={`${section.title} ${milestone} ${section.unit}`}>
                                             <span className={`text-xl ${unlocked || inProgress ? '' : 'grayscale opacity-30'}`}>{unlocked || inProgress ? section.icon : '🔒'}</span>
@@ -3441,16 +2204,11 @@ const WorldMap = ({ onDuel, mapPosition, onSelectNode, onViewJourney, onViewWeek
     const [isAdvSearching, setIsAdvSearching] = useState(false);
     const [advSearchError, setAdvSearchError] = useState('');
     const deferredTriviaCount = rewardSummary.totalPendingCount || 0;
-    const upcomingAchievement = getUpcomingAchievements(userData, 1)[0] || null;
-    const todayCheckedIn = (userData?.engagement?.adventure?.dates || []).includes(getTaipeiDateKey());
-    const currentArenaTier = getArenaTier(
-        normalizeArenaTierProgress(userData?.arenaTierProgress).currentTier
-    );
-    const reportSummary = !todayCheckedIn
-        ? '📅 本日打卡　0 / 1'
-        : upcomingAchievement
-            ? `${upcomingAchievement.icon} ${upcomingAchievement.title}還差 ${upcomingAchievement.remaining} ${upcomingAchievement.unit}　${upcomingAchievement.current} / ${upcomingAchievement.next}`
-            : '所有徽章都已解鎖！';
+    const count = rewardSummary.progress?.weekDays || 0;
+    const nextDay = weeklyGoals.find(goal=>goal>count);
+    const todayCheckedIn = userData?.engagement?.adventure?.dates?.includes(getTaipeiDateKey());
+    const reportSummary = weeklyHint(count,todayCheckedIn,arenaNow(),rewardSummary.progress?.remainder);
+    const unread = !hasReadToday(userData || {},arenaNow());
 
     const closeAdvancedSearch = () => {
         setShowAdvSearch(false);
@@ -3553,16 +2311,17 @@ const WorldMap = ({ onDuel, mapPosition, onSelectNode, onViewJourney, onViewWeek
                         <HelpCircle size={24} />
                     </button>
                 </div>
-                <h2 className="font-pixel text-white text-center flex items-center justify-center gap-2"><MapIcon size={16} /> WORLD MAP</h2>
+                <h2 className="map-heading font-pixel text-white text-center flex items-center justify-center gap-2"><MapIcon size={16} /> WORLD MAP</h2>
                 <div className="flex items-center gap-1">
-                    <button onClick={onOpenAlbum} className="relative text-amber-300 hover:text-white p-1" title={deferredTriviaCount > 0 ? `有 ${deferredTriviaCount} 次待抽卡，請到每週戰報抽取` : '冷知識收藏冊'}>
-                        <Lightbulb size={21} />
+                    <button onClick={onOpenAlbum} aria-label={`冷知識收藏冊，${unread?'今日尚未閱讀，':''}有 ${deferredTriviaCount} 張券`} className="map-fact relative text-amber-300 hover:text-white" title={deferredTriviaCount > 0 ? `有 ${deferredTriviaCount} 張券，前往冷知識收藏冊` : '冷知識收藏冊'}>
+                        <Lightbulb size={21} className={unread?"unread-fact":""}/>
+                        <span>冷知識</span>
                         {deferredTriviaCount > 0 && <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white font-pixel text-[7px] flex items-center justify-center border border-white">{deferredTriviaCount > 99 ? '99+' : deferredTriviaCount}</span>}
                     </button>
                     <button onClick={onOpenAchievements} className="text-blue-400 hover:text-white p-1" title="英雄徽章館" aria-label="打開英雄徽章館">
                         <ShieldCheck size={21} />
                     </button>
-                    <button onClick={onViewMistakeNotebook} className="text-red-400 hover:text-red-300 p-1" title="錯題筆記本">
+                    <button aria-label="錯題筆記本" onClick={onViewMistakeNotebook} className="text-red-400 hover:text-red-300 p-1" title="錯題筆記本">
                         <Book size={20} />
                     </button>
                     <button onClick={onViewJourney} className="text-rpg-accent hover:text-white p-1" title="我的冒險旅程">
@@ -3594,21 +2353,18 @@ const WorldMap = ({ onDuel, mapPosition, onSelectNode, onViewJourney, onViewWeek
             <div className="world-status-row bg-[#171229] border-b-2 border-yellow-500/35 px-2 py-2 flex items-center gap-2 z-10">
                 <button
                     onClick={onViewWeeklyReport}
-                    className="arena-tier-record-card relative flex-1 min-w-0 px-2 py-2 text-left transition-colors"
-                    data-arena-frame={currentArenaTier.frame}
-                    style={getArenaTierStyle(currentArenaTier.id)}
-                    aria-label={`開啟每週戰報，本週階級 ${currentArenaTier.shortLabel}，${reportSummary}`}
-                >
-                    <div className="flex items-center gap-2">
-                        <ArenaTierBadge tier={currentArenaTier.id} size="sm" showLabel={false} />
+                    className="arena-tier-record-card relative flex-1 min-w-0 px-2 py-1 text-left transition-colors"
+                    style={{'--arena-primary':'#b97921','--arena-secondary':'#442315','--arena-glow':'#eeb755'}}
+                    aria-label={`開啟冒險週報，本週學習 ${count} 天，${reportSummary}`}>
+                    <div className="relative flex items-center gap-2 text-amber-300">
+                        <CalendarDays size={21} className="shrink-0"/>
                         <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="font-pixel text-[9px] arena-tier-text">每週戰報</span>
-                                <span className="font-pixel text-[8px] arena-tier-text">本週 {currentArenaTier.shortLabel}</span>
+                            <div className="flex items-center justify-between text-[11px] font-bold">
+                                <span className="whitespace-nowrap">冒險週報</span><span>本週學習 {count} / {nextDay || 7} 天</span>
                             </div>
-                            <div className="font-retro text-[11px] text-yellow-100 truncate mt-1" aria-label="近期即將完成的成就">
-                                {reportSummary}
-                            </div>
+                            <div className="flex gap-1 my-1">{Array.from({length:nextDay || 7},(_,i)=>
+                                <span key={i} className={'flex-1 h-1 ' + (i<count ? 'bg-amber-300':'bg-amber-900')}/>)}</div>
+                            <div className="font-retro text-[10px] text-yellow-100">{todayCheckedIn ? '✓ ' : ''}{reportSummary}</div>
                         </div>
                     </div>
                 </button>
@@ -3685,7 +2441,7 @@ const WorldMap = ({ onDuel, mapPosition, onSelectNode, onViewJourney, onViewWeek
                                         ) : (
                                             <>
                                                 <div className="flex justify-between items-baseline">
-                                                    <h3 className="font-pixel text-xl text-rpg-bg leading-tight">UNIT {node.id}</h3>
+                                                    <h3 className="map-unit font-pixel text-xl text-rpg-bg leading-tight">UNIT {node.id}</h3>
                                                     {info?.sub && <span className="font-pixel text-[10px] bg-black/10 px-1 rounded ml-1 text-rpg-border">{info.sub}</span>}
                                                 </div>
                                                 <p className="font-retro text-[12px] text-gray-700 mt-1 leading-snug">
@@ -4404,18 +3160,11 @@ const PhraseJourneyView = ({ progressByGroup = {}, mistakeStats = {} }) => {
     );
 };
 
-const JourneyMode = ({ onBack, onViewTrialLog, records = {}, advMeta = null, mistakeStats = {}, phraseProgress = {}, arenaTierProgress = {} }) => {
+const JourneyMode = ({ onBack, onViewTrialLog, records = {}, advMeta = null, mistakeStats = {}, phraseProgress = {} }) => {
     const [flippedCards, setFlippedCards] = useState({});
     const [showDashboard, setShowDashboard] = useState(false);
     const [showPasswordModal, setShowPasswordModal] = useState(false);
     const [activeTab, setActiveTab] = useState('main');
-    const normalizedArenaProgress = normalizeArenaTierProgress(arenaTierProgress);
-    const highestArenaTier = getArenaTier(normalizedArenaProgress.highestTier);
-    const highestTierDate = normalizedArenaProgress.highestTierReachedAt
-        ? new Intl.DateTimeFormat('zh-TW', {
-            timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric'
-        }).format(new Date(normalizedArenaProgress.highestTierReachedAt))
-        : null;
 
     const toggleFlip = (id) => {
         playSound('click');
@@ -4524,23 +3273,6 @@ const JourneyMode = ({ onBack, onViewTrialLog, records = {}, advMeta = null, mis
             <div className="flex-1 overflow-y-auto bg-[url('https://www.transparenttextures.com/patterns/cubes.png')]">
             {/* 試煉日誌入口按鈕 */}
             <div className="px-4 pt-4 pb-2">
-                <div
-                    className="arena-tier-record-card mb-3 p-3"
-                    data-arena-frame={highestArenaTier.frame}
-                    style={getArenaTierStyle(highestArenaTier.id)}
-                    aria-label={`每週聯賽歷史最高階級：${highestArenaTier.shortLabel}`}
-                >
-                    <div className="relative z-[1] flex items-center gap-3">
-                        <ArenaTierBadge tier={highestArenaTier.id} size="lg" showLabel={false} />
-                        <div className="min-w-0 flex-1">
-                            <div className="font-pixel text-[9px] text-gray-300">每週聯賽</div>
-                            <div className="arena-tier-text font-pixel text-sm mt-1">歷史最高排位 · {highestArenaTier.shortLabel}</div>
-                            <div className="font-retro text-[10px] text-gray-400 mt-2">
-                                {highestTierDate ? `首次達成：${highestTierDate}` : '完成第一次每週結算後即可定級'}
-                            </div>
-                        </div>
-                    </div>
-                </div>
                 <button
                     onClick={onViewTrialLog}
                     className="w-full bg-gradient-to-r from-red-900 to-red-700 border-4 border-red-500 p-3 flex items-center justify-center gap-2 hover:from-red-800 hover:to-red-600 transition-all hover:scale-105 active:scale-95 shadow-lg"
@@ -5476,7 +4208,7 @@ const StudyMode = ({ duel, onDuel, unitId, categoryId, data, lessonTitle, onBack
                     {/* Card Container - Fixed Size */}
                     <div
                         className="relative cursor-pointer flex-shrink-0"
-                        style={{ width: '320px', height: '240px', perspective: '1000px' }}
+                        style={{ width: 'min(320px, 94%)', height: unitId==='rank' ? 'min(240px, calc(100% - 110px))' : '240px', perspective: '1000px' }}
                         onClick={() => setIsFlipped(!isFlipped)}
                     >
                         <div
@@ -5646,7 +4378,7 @@ const PhraseGroupStudy = ({ group, part, onBack, onStartQuiz }) => {
     );
 };
 
-const BattleMode = ({ duel, quizData, optionPool = null, isBoss, isChallenge = false, isPhrase = false, requiresPassingGrade = false, difficulty = 'hard', questionLimit = 20, onComplete, onFlee, currentRecord = null, arenaHistory = {} }) => {
+const BattleMode = ({ duel, quizData, optionPool = null, isBoss, practiceTitle, isChallenge = false, isPhrase = false, requiresPassingGrade = false, difficulty = 'hard', questionLimit = 20, onComplete, onFlee, currentRecord = null, arenaHistory = {} }) => {
     // 所有模式都先顯示 menu 選擇作答模式
     const isEasy = !isPhrase && difficulty === 'easy';
     const maxHp = isPhrase ? 3 : (isEasy ? 5 : 3); // 片語固定 3 條命
@@ -5887,7 +4619,7 @@ const BattleMode = ({ duel, quizData, optionPool = null, isBoss, isChallenge = f
         return (
             <div className="flex flex-col items-center justify-center h-full gap-4 text-center p-4 bg-black/90">
                 {isPhrase ? <div className="w-24 h-24"><PixelArt.Book /></div> : isBoss ? <div className="animate-pulse"><PixelArt.MonsterBat /></div> : isChallenge ? <div className="animate-pulse"><PixelArt.MonsterBat /></div> : <PixelArt.MonsterSlime />}
-                <h2 className="font-pixel text-xl text-white leading-loose">{isPhrase ? (isChallenge ? '片語試煉' : '片語挑戰') : isBoss ? "BOSS BATTLE" : isChallenge ? "終極試煉" : "MONSTER APPEARS"}<br /><span className="text-xs text-gray-400">{questions.length} Questions. 7 Seconds.</span></h2>
+                <h2 className="font-pixel text-xl text-white leading-loose">{practiceTitle || (isPhrase ? (isChallenge ? '片語試煉' : '片語挑戰') : isBoss ? "BOSS BATTLE" : isChallenge ? "終極試煉" : "MONSTER APPEARS")}<br /><span className="text-xs text-gray-400">{questions.length} Questions. 7 Seconds.</span></h2>
 
                 {isEasy && (
                     <div className="font-pixel text-[10px] text-cyan-300 border-2 border-cyan-500/60 bg-cyan-900/30 px-3 py-1">簡單模式 · 5命 · 評級上限 B</div>
@@ -6018,7 +4750,6 @@ const BattleMode = ({ duel, quizData, optionPool = null, isBoss, isChallenge = f
             rankData = getRank(score);
         }
         const arenaCleared = status === 'victory' && (!(isPhrase || isBoss || requiresPassingGrade) || ['S', 'A', 'B'].includes(rankData.rank));
-        const arenaScore = getArenaRoundScore({ score, plannedQuestions: questions.length, completed: arenaCleared });
 
         const ranks = isPhrase ? [
             { label: 'S', min: 100, color: 'text-yellow-300' },
@@ -6058,7 +4789,7 @@ const BattleMode = ({ duel, quizData, optionPool = null, isBoss, isChallenge = f
                         )}
                         <p className="font-retro text-base text-rpg-panel border-t border-b border-gray-600 py-1 w-full">SCORE: {score} / {maxPossible}</p>
                         <p className="font-retro text-sm text-cyan-200" role="status">
-                            排行榜成績 {arenaScore.toLocaleString()} / 2,000{!arenaCleared && '（未通關）'}
+                            答對 {battleLog.filter(row=>row.isCorrect).length} / {battleLog.length} 題 · {CHECK_IN_GRADES.includes(rankData.rank) ? '達到打卡條件' : '取得 B 級即可打卡'}
                         </p>
 
                         {!isPhrase && <DuelProgress info={duel} logs={battleLog} disabled={isSubmitting}
@@ -6155,7 +4886,7 @@ const BattleMode = ({ duel, quizData, optionPool = null, isBoss, isChallenge = f
                             color="neutral"
                             className="flex-1 py-3 tracking-normal"
                         >
-                            {isSubmitting ? 'SAVING...' : 'CONTINUE'}
+                            {isSubmitting ? 'SAVING...' : practiceTitle ? '回競技場' : 'CONTINUE'}
                         </RPGButton>
                         <RPGButton
                             onClick={() => finishBattle(true)}
@@ -6321,6 +5052,8 @@ const App = () => {
     const [selectedCategory, setSelectedCategory] = useState(null);
     const [selectedDifficulty, setSelectedDifficulty] = useState('hard'); // 'easy' = 5命/僅單字+片語/評級上限B, 'hard' = 3命/現狀
     const [challengeUnits, setChallengeUnits] = useState([]);
+    const [practice, setPractice] = useState(null);
+    const [promotion, setPromotion] = useState(null);
     const [battleKey, setBattleKey] = useState(0); // 用來強制 BattleMode 重新掛載 (retry)
 
     // 進階書相關狀態
@@ -6347,9 +5080,14 @@ const App = () => {
     const [isMuted, setIsMuted] = useState(false); // UI state for mute button
     const [volume, setVolumeState] = useState(50); // Volume state (0-100)
     const [loginStampData, setLoginStampData] = useState(null);
-    const [weeklyArenaSettlement, setWeeklyArenaSettlement] = useState(null);
     const [triviaAlbumBackView, setTriviaAlbumBackView] = useState('map');
-    const [inactivityNotice, setInactivityNotice] = useState(null);
+    const [, setCalendarDay] = useState('');
+    useEffect(() => {
+        const update = () => setCalendarDay(getTaipeiDateKey());
+        const timer = setInterval(update, 15000);
+        document.addEventListener('visibilitychange',update);
+        return () => { clearInterval(timer); document.removeEventListener('visibilitychange',update); };
+    }, []);
     const mapPosition = useRef(null);
     const duelEnabled = isDuelWeek(arenaNow());
     const duel = useDuelPool(duelEnabled && ['duel', 'study', 'quiz', 'challenge-quiz'].includes(view),
@@ -6359,14 +5097,14 @@ const App = () => {
         if (!currentUser?.uid || !userData || loading) return;
         let active = true;
         let busy = false;
-        let lastTouch = userData.arenaTierProgress?.activity?.anchorAt || arenaNow();
+        let lastTouch = userData.onlineActivity?.anchorAt || arenaNow();
         const touch = async () => {
             if (document.visibilityState !== 'visible' || busy || !shouldTouchStudentActivity(lastTouch, arenaNow())) return;
             busy = true;
             try {
                 const progress = await touchArenaActivity(db, currentUser.uid);
-                if (active && progress) setUserData(previous => previous ? { ...previous, arenaTierProgress: progress } : previous);
-                lastTouch = progress?.activity?.anchorAt || arenaNow();
+                if (active && progress) setUserData(previous => previous ? { ...previous, onlineActivity: progress } : previous);
+                lastTouch = progress?.anchorAt || arenaNow();
             } catch (error) {
                 console.warn('登入活動尚未同步，下一次操作會重試。', error);
             } finally { busy = false; }
@@ -6417,7 +5155,7 @@ const App = () => {
 
         // DuelArena handles its own lobby and match music.
         if (view === 'duel') return;
-        if (view === 'quiz' || view === 'challenge-quiz' || view === 'phrase-quiz') {
+        if (view === 'quiz' || view === 'rank-quiz' || view === 'challenge-quiz' || view === 'phrase-quiz') {
             playMusic('challenge');
         } else {
             playMusic('lobby');
@@ -6443,14 +5181,13 @@ const App = () => {
             setUserData(null);
             setCurrentUser(null);
             setLoginStampData(null);
-            setWeeklyArenaSettlement(null);
             setView('login');
         }).catch(err => {
             console.error("Logout error", err);
         });
     };
 
-    const handleLogin = user => loginFlight.current(user.uid, async function loadProfile(retryConflict = true) {
+    const handleLogin = user => loginFlight.current(user.uid, async function loadProfile() {
         if (loadedUserId.current === user.uid) return;
         const isCurrentUser = () => auth.currentUser?.uid === user.uid;
         let stage = 'profile-read';
@@ -6476,10 +5213,6 @@ const App = () => {
                 trialHistory: [],
                 triviaCollection: {},
                 triviaRewardClaims: {},
-                weeklyArenaRosters: {},
-                weeklyArenaResults: {},
-                arenaTierProgress: normalizeArenaTierProgress(),
-                weeklyArenaGroupAssignments: {},
                 discoveredWordIds: [],
                 correctWordIds: [],
                 phraseProgress: {}
@@ -6489,66 +5222,44 @@ const App = () => {
             if (!isCurrentUser()) return;
             baseData = { ...baseData, ...synchronizedUser.data() };
             reportStage('profile-upgrade');
-            const triviaMigration = migrateTriviaProgress(baseData);
-            const migratedBaseData = {
-                ...baseData,
-                triviaCollection: triviaMigration.triviaCollection,
-                triviaRewardClaims: triviaMigration.triviaRewardClaims
-            };
-            const engagementResult = prepareEngagementOnLogin(migratedBaseData);
-            const hydratedData = {
-                ...migratedBaseData,
-                engagement: engagementResult.engagement,
-                photoURL: user.photoURL || null,
-                email: user.email
-            };
-            let preparedData = hydratedData;
-            let settlementNotification = null;
-            reportStage('arena-sync');
-            try {
-                const arenaPreparation = await prepareWeeklyArenaOnLogin({
-                    userId: user.uid,
-                    userData: hydratedData
-                });
-                preparedData = arenaPreparation.userData;
-                settlementNotification = arenaPreparation.notification;
-            } catch (error) {
-                console.warn('競技場登入結算暫時無法完成，將於下次登入重試。', error);
-                throw error;
-            }
-            if (!isCurrentUser()) return;
-            reportStage('profile-save');
-            await setDoc(userRef, {
-                photoURL: preparedData.photoURL,
-                email: preparedData.email,
-                engagement: preparedData.engagement,
-                ...(triviaMigration.changed ? {
-                    triviaCollection: triviaMigration.triviaCollection,
-                    triviaRewardClaims: triviaMigration.triviaRewardClaims
-                } : {}),
-                ...(!userSnap.exists() ? { ...migratedBaseData, arenaTierProgress: preparedData.arenaTierProgress } : {}),
-                ...(Number.isFinite(Number(preparedData.weeklyArenaRewardStartWeek)) ? {
-                    weeklyArenaRewardStartWeek: Number(preparedData.weeklyArenaRewardStartWeek)
-                } : {}),
-                weeklyArenaRosters: preparedData.weeklyArenaRosters || {},
-                weeklyArenaResults: preparedData.weeklyArenaResults || {},
-                weeklyArenaGroupAssignments: preparedData.weeklyArenaGroupAssignments || {}
-            }, { merge: true });
+            const preparedData = await runTransaction(db, async tx => {
+                const latest = (await tx.get(userRef)).data();
+                const data = { ...baseData, ...latest };
+                const migrated = migrateTriviaProgress(data);
+                if (__DUEL_TRIAL__ || !data.triviaDeckVersion) {
+                    const changes=await resolveTrivia(tx,db,user.uid,migrated.triviaCollection);
+                    migrated.triviaCollection=applyColorChanges(migrated.triviaCollection,changes);
+                }
+                const now = arenaNow();
+                const updates = {
+                    triviaDeckVersion:1,
+                    photoURL:user.photoURL || null, email:user.email || '',
+                    engagement:prepareEngagementOnLogin(data).engagement,
+                    onlineActivity:onlineUpdate(data,now),
+                    triviaCollection:migrated.triviaCollection, triviaRewardClaims:migrated.triviaRewardClaims
+                };
+                const upgraded = { ...data, ...updates };
+                if ((data.adventureBook?.version || 0)<2) {
+                    const legacy = data.adventureBook ? [] : [...getAllWeeklyPendingRewards(upgraded), ...getPendingArenaTriviaRewards(upgraded)];
+                    updates.adventureBook = bookUpgrade(upgraded,now,legacy);
+                }
+                const profile = { ...data, ...updates };
+                // Only retire fields in the isolated local trial. Never purge live records here.
+                if (import.meta.env.MODE === 'duel') {
+                    for (const key of ['arenaTierProgress','weeklyArenaResults','weeklyArenaRosters',
+                        'weeklyArenaGroupAssignments','weeklyArenaRewardStartWeek']) delete profile[key];
+                    tx.set(userRef,profile);
+                } else tx.update(userRef,userSnap.exists() ? updates : profile);
+                return profile;
+            });
             if (!isCurrentUser()) return;
             loadedUserId.current = user.uid;
             setUserData(preparedData);
-            const lastDemotion = preparedData.arenaTierProgress?.activity?.lastDemotedAt;
-            if (lastDemotion && lastDemotion > (baseData.arenaTierProgress?.activity?.lastDemotedAt || 0)) {
-                setInactivityNotice(`連續未登入已觸發降階，目前牌位為${getArenaTier(preparedData.arenaTierProgress.currentTier).label}。學習紀錄與歷史最高牌位仍保留。`);
-            }
-            setWeeklyArenaSettlement(settlementNotification);
-            setView(import.meta.env.DEV && import.meta.env.MODE === 'duel' && new URLSearchParams(location.search).has('combat') ? 'duel' : 'map');
+            const trial = import.meta.env.DEV && import.meta.env.MODE === 'duel' ? new URLSearchParams(location.search) : null;
+            const previewPacks = ['packs','shine','daily','albumA','albumB'].includes(trial?.get('student'));
+            if (previewPacks) setTriviaAlbumBackView('map');
+            setView(trial?.has('combat') ? 'duel' : previewPacks ? 'trivia-album' : 'map');
         } catch (e) {
-            // Another device may have settled the week since our first read.
-            // Re-read once and run the same transaction guard against fresh data.
-            if (retryConflict && isCurrentUser() && e.code === 'startup/arena-state-changed') {
-                return await loadProfile(false);
-            }
             console.error(`Error loading user data (${stage}):`, e);
             if (isCurrentUser()) {
                 setLoginError(getDataLoadErrorMessage(e, stage));
@@ -6562,39 +5273,6 @@ const App = () => {
         }
     });
 
-    const handleWeeklyArenaSettlementAction = (destination = 'map') => {
-        if (!weeklyArenaSettlement || !auth.currentUser) return;
-        const weekKey = String(weeklyArenaSettlement.weekStart);
-        const seenAt = new Date().toISOString();
-        setUserData(previousData => {
-            if (!previousData) return previousData;
-            return {
-                ...previousData,
-                weeklyArenaResults: {
-                    ...(previousData.weeklyArenaResults || {}),
-                    [weekKey]: {
-                        ...(previousData.weeklyArenaResults?.[weekKey] || weeklyArenaSettlement),
-                        seenAt
-                    }
-                }
-            };
-        });
-        setWeeklyArenaSettlement(null);
-        updateDoc(
-            doc(db, 'users', auth.currentUser.uid),
-            new FieldPath('weeklyArenaResults', weekKey, 'seenAt'),
-            seenAt
-        ).catch(error => {
-            console.warn('上週競技場結算已讀狀態保存失敗，將於下次操作重試。', error);
-        });
-
-        if (destination === 'trivia-album') {
-            setTriviaAlbumBackView('map');
-            setView('trivia-album');
-        } else if (destination === 'weekly-report') {
-            setView('weekly-report');
-        }
-    };
 
     // 載入進階書目錄（登入後）
     useEffect(() => {
@@ -6631,71 +5309,33 @@ const App = () => {
         }
     };
 
-    const handleSaveArenaRoster = async (weekStart, roster) => {
-        if (!auth.currentUser || !userData) return;
-        const rosterKey = String(weekStart);
-        const existingRoster = userData.weeklyArenaRosters?.[rosterKey];
-        if (existingRoster?.version >= roster?.version) return;
-        const nextRosters = {
-            ...(userData.weeklyArenaRosters || {}),
-            [rosterKey]: roster
-        };
-        const trimmedRosters = Object.fromEntries(
-            Object.entries(nextRosters)
-                .sort(([a], [b]) => Number(b) - Number(a))
-                .slice(0, 8)
-        );
-        setUserData(previousData => previousData ? {
-            ...previousData,
-            weeklyArenaRosters: trimmedRosters
-        } : previousData);
-        try {
-            await updateDoc(doc(db, 'users', auth.currentUser.uid), {
-                weeklyArenaRosters: trimmedRosters
-            });
-        } catch (error) {
-            console.error('英雄競技場名單保存失敗:', error);
-        }
+    const updateTrivia = async operation => {
+        const uid = auth.currentUser?.uid;
+        if (!uid) throw Error('請重新登入。');
+        const ref = doc(db, 'users', uid);
+        const result = await runTransaction(db, async tx => {
+            const data = (await tx.get(ref)).data();
+            const { card, updates } = await operation(data, arenaNow(),tx,uid);
+            if (Object.keys(updates).length) tx.update(ref,updates);
+            return { card, data:{ ...data,...updates } };
+        });
+        if (auth.currentUser?.uid !== uid) return;
+        setUserData(previous => previous ? { ...previous, triviaCollection:result.data.triviaCollection,
+            triviaReading:result.data.triviaReading, triviaRewardClaims:result.data.triviaRewardClaims,
+            triviaFavorites:result.data.triviaFavorites } : previous);
+        return result.card;
     };
-
-    const handleClaimTrivia = async ({ key, sourceLabel, isSpecial = false }) => {
-        if (!auth.currentUser || !userData || !key) return null;
-        const existingClaim = userData.triviaRewardClaims?.[key];
-        if (existingClaim?.cardId) {
-            return TRIVIA_CARDS.find(card => card.id === existingClaim.cardId) || null;
-        }
-        const collection = { ...(userData.triviaCollection || {}) };
-        const availableCards = TRIVIA_CARDS.filter(card => !collection[card.id]);
-        if (availableCards.length === 0) return null;
-        const selectedCard = availableCards[getStableIndex(`${auth.currentUser.uid}:${key}`, availableCards.length)];
-        const unlockedAt = new Date().toISOString();
-        collection[selectedCard.id] = {
-            unlockedAt,
-            sourceLabel,
-            rewardKey: key,
-            isSpecial
-        };
-        const rewardClaims = {
-            ...(userData.triviaRewardClaims || {}),
-            [key]: { cardId: selectedCard.id, claimedAt: unlockedAt }
-        };
-        const updatedUserData = {
-            ...userData,
-            triviaCollection: collection,
-            triviaRewardClaims: rewardClaims
-        };
-        try {
-            await updateDoc(doc(db, 'users', auth.currentUser.uid), {
-                triviaCollection: collection,
-                triviaRewardClaims: rewardClaims
-            });
-            setUserData(updatedUserData);
-            return selectedCard;
-        } catch (error) {
-            console.error('冷知識收藏保存失敗:', error);
-            return null;
-        }
+    const handleClaimTrivia = (ticket, chosen) => {
+        // Retry the same random index. A chosen card never rolls for color.
+        const roll=ticket.choice ? 0 : Math.random();
+        return updateTrivia((data,at,tx,uid)=>claimCard(data,getAllPendingTriviaRewards(data),ticket.key,chosen,at,roll,
+            (album,draw)=>resolveTrivia(tx,db,uid,album,draw)));
     };
+    const handleReadTrivia = () => updateTrivia((data,at)=>{
+        const card = todayCard(at);
+        return {card,updates:hasReadToday(data,at) ? {} : {triviaReading:markRead(at,card.id)}};
+    });
+    const handleFavorite = id => updateTrivia(data=>({updates:toggleTriviaFavorite(data,id)}));
 
     const handleBattleComplete = async (result) => {
         // result: { score, rank, battleLog }
@@ -6710,12 +5350,9 @@ const App = () => {
             : null;
 
         const savedArena = await saveArenaAttempt({ db, userId: auth.currentUser.uid, result,
-            mode: view, unit: String(selectedNode?.id || challengeUnits.join(',')) });
+            mode: view, unit: view==='rank-quiz' ? practice.title : String(selectedNode?.id || challengeUnits.join(',')) });
         updatedUserData.arenaHistory = savedArena.history;
         Object.assign(updatedUserData, savedArena.learning);
-        if (savedArena.attempt.exclusionReason === 'closed-week') {
-            window.alert('這一回的週次已結束，已保留練習紀錄，但不再更動已結算的聯賽分數。');
-        }
 
         // 片語保留獨立學習進度，通關成績與其他模式共用競技紀錄。
         const isPhraseSession = view === 'phrase-quiz' && selectedNode?.type === 'phrase';
@@ -6771,7 +5408,11 @@ const App = () => {
             }
 
             try {
-                await saveLearningUpdates(db, auth.currentUser.uid, result.sessionId, updatesForFirestore);
+                const saved = await saveLearningUpdates(db, auth.currentUser.uid, result.sessionId, updatesForFirestore,
+                    soloQualifies({...result, rank:grade}) ? result.completedAtMs : null);
+                if (saved.engagement) updatedUserData.engagement = saved.engagement;
+                if (saved.duelWallet) updatedUserData.duelWallet = saved.duelWallet;
+                if (saved.stamped) setLoginStampData(stampNotice(saved.engagement,result.completedAtMs,arenaNow()));
             } catch (error) {
                 console.error('片語進度儲存失敗:', error);
                 throw error;
@@ -6924,7 +5565,7 @@ const App = () => {
             };
         };
 
-        if (selectedNode && view !== 'challenge-quiz') {
+        if (selectedNode && view !== 'challenge-quiz' && view !== 'rank-quiz') {
             if (selectedNode.type === 'unit') {
                 const levelId = selectedNode.id;
                 const prevRecord = updatedUserData.levelRecords?.[levelId] || {};
@@ -7050,7 +5691,9 @@ const App = () => {
             sentences: '句子'
         };
 
-        if (view === 'challenge-quiz') {
+        if (view === 'rank-quiz') {
+            historyUnitTitle = practice.title;
+        } else if (view === 'challenge-quiz') {
             historyType = "quiz";
             historyUnitTitle = challengeUnits.map(unitId => {
                 if (String(unitId).startsWith('adv_')) return `進階 L${String(unitId).slice(4)}`;
@@ -7089,7 +5732,7 @@ const App = () => {
                 rank: result.rank,
                 type: historyType,
                 unit: historyUnitTitle,
-                units: view === 'challenge-quiz' ? challengeUnits : [selectedNode?.id],
+                units: view === 'rank-quiz' ? [] : view === 'challenge-quiz' ? challengeUnits : [selectedNode?.id],
                 correctCount: sessionCorrectCount,
                 totalQuestions: sessionLogs.length,
                 accuracy: currentSessionAccuracy,
@@ -7104,24 +5747,16 @@ const App = () => {
             updatesForFirestore.trialHistory = updatedHistory;
         }
 
-        // 單人維持 B 級以上，與對戰共用當日印章。
-        if (CHECK_IN_GRADES.includes(result.rank) && savedArena.attempt.exclusionReason !== "closed-week") {
-            const adventureResult = addQualifiedAdventureDay(updatedUserData, result.completedAtMs);
-            if (adventureResult.changed) {
-                updatedUserData.engagement = adventureResult.engagement;
-                updatesForFirestore.engagement = adventureResult.engagement;
-                setLoginStampData({
-                    totalDays: adventureResult.engagement.adventure.totalDays || 1
-                });
-            }
-        }
-
         // ==========================================
         // 5. 最終寫入
         // ==========================================
         try {
             if (Object.keys(updatesForFirestore).length > 0) {
-                await saveLearningUpdates(db, auth.currentUser.uid, result.sessionId, updatesForFirestore);
+                const saved = await saveLearningUpdates(db, auth.currentUser.uid, result.sessionId, updatesForFirestore,
+                    soloQualifies(result) ? result.completedAtMs : null);
+                if (saved.engagement) updatedUserData.engagement = saved.engagement;
+                if (saved.duelWallet) updatedUserData.duelWallet = saved.duelWallet;
+                if (saved.stamped) setLoginStampData(stampNotice(saved.engagement,result.completedAtMs,arenaNow()));
                 console.log("所有資料儲存成功！準確率已更新。");
             }
         } catch (e) {
@@ -7129,20 +5764,26 @@ const App = () => {
             throw e;
         }
 
-        try {
-            await syncWeeklyLeaderboard({
-                userId: auth.currentUser.uid,
-                studentName: updatedUserData.studentName || userName,
-                history: updatedUserData.trialHistory || [],
-                userData: updatedUserData
-            });
-        } catch (e) {
-            // 公開排行榜只存匿名摘要；即使規則尚未開放，也不影響個人成績保存。
-            console.warn("每週排行榜摘要同步失敗:", e);
-        }
         setUserData(updatedUserData);
-        if (result.retry) setBattleKey(prev => prev + 1);
-        else setView(result.goDuel && duelEnabled ? 'duel' : 'map');
+        if (savedArena.attempt.promotion) {
+            setPromotion(savedArena.attempt.promotion);
+            setView('rank-promotion');
+        } else if (result.retry) setBattleKey(prev => prev + 1);
+        else setView((view === 'rank-quiz' || result.goDuel) && duelEnabled ? 'duel' : 'map');
+    };
+
+    const prepareRankPractice = async (kind,pool,review) => {
+        const uid = currentUser.uid;
+        const words = await rankPractice(kind,pool,studyWords(userData.duelStudy),review,Object.keys(LEVEL_MAPPING),async id=>{
+            if (levelDataCache[id]) return levelDataCache[id];
+            const data = await fetchLevelData(id);
+            if (data) setLevelDataCache(old=>({...old,[id]:data}));
+            return data;
+        });
+        if (auth.currentUser?.uid!==uid) return;
+        setPractice({title:'晉級挑戰 · '+(kind==='review'?'跨日複習':'學新單字'),
+            words:words.map(item=>({...item,audio:item.audio || getTtsAudio(item)})),pool});
+        setView('rank-study');
     };
 
     const handleNodeSelect = async (node) => {
@@ -7318,11 +5959,11 @@ const App = () => {
     const commitMistakeChange = async change => {
         const userId = auth.currentUser?.uid;
         if (!userId || !userData) throw new Error('登入已失效，請重新登入後再試。');
-        const { mistakeStats, duelWallet } = await saveMistakeNotebookChange(db, userId, { ...change, includeWallet: true });
+        const { mistakeStats, duelWallet, engagement, reward } = await saveMistakeNotebookChange(db, userId, { ...change, includeWallet: true });
         if (auth.currentUser?.uid === userId) {
-            setUserData(previous => previous ? { ...previous, mistakeStats, duelWallet } : previous);
+            setUserData(previous => previous ? { ...previous, mistakeStats, duelWallet, engagement } : previous);
         }
-        return mistakeStats;
+        return change.type==='practice-answer' ? {mistakeStats,reward} : mistakeStats;
     };
 
     const handleClearFamiliarMistakes = (scope, unit, ids) => commitMistakeChange({ type: 'clear-familiar', scope, unit, ids });
@@ -7403,22 +6044,29 @@ const App = () => {
         switch (view) {
             case 'login': return <LoginScreen errorMessage={loginError} canRetry={Boolean(currentUser)} onRetry={() => auth.currentUser && handleLogin(auth.currentUser)} />;
             case 'duel': return <DuelArena uid={currentUser.uid} data={userData} info={duel}
+                practice={prepareRankPractice} levels={LEVEL_MAPPING}
                 onSaved={next => { if (auth.currentUser?.uid === currentUser.uid) setUserData(next); }}
-                addDay={addQualifiedAdventureDay} back={() => setView('map')}/>;
+                back={() => setView('map')}/>
+            case 'rank-study': return <StudyMode unitId="rank" categoryId="vocab" lessonTitle={practice.title}
+                data={{vocab:practice.words}} onBack={()=>setView('duel')} onStartQuiz={()=>setView('rank-quiz')}/>;
+            case 'rank-quiz': return <BattleMode key={battleKey} practiceTitle={practice.title}
+                quizData={practice.words} optionPool={practice.pool} questionLimit={10}
+                onComplete={handleBattleComplete} onFlee={()=>setView('rank-study')}/>;
+            case 'rank-promotion': return <section className="duel" aria-label="學習晉級">
+                <RankTransition solo ranking={promotion} done={()=>{setPromotion(null);setView('duel');}}/>
+            </section>;
             case 'map': return <WorldMap mapPosition={mapPosition} onDuel={duelEnabled ? () => setView('duel') : null} onLogout={handleLogout} onSelectNode={handleNodeSelect} onViewJourney={() => { playSound('click'); setView('journey'); }} onViewWeeklyReport={() => { playSound('click'); setView('weekly-report'); }} onOpenAchievements={() => { playSound('click'); setView('achievement-hall'); }} onOpenAlbum={() => { playSound('click'); setTriviaAlbumBackView('map'); setView('trivia-album'); }} rewardSummary={getPendingRewardSummary(userData)} userData={userData} onUltimateChallenge={() => { playSound('click'); setView('challenge-setup'); }} onViewMistakeNotebook={() => { playSound('click'); setView('mistake-notebook'); }} records={userData?.levelRecords} advMeta={advMeta} activeTab={worldTab} onChangeTab={setWorldTab} />;
             case 'weekly-report': return <WeeklyReport
                 onBack={() => { playSound('click'); setView('map'); }}
                 onOpenAlbum={() => { playSound('click'); setTriviaAlbumBackView('weekly-report'); setView('trivia-album'); }}
                 onViewLoginCalendar={() => { playSound('click'); setView('login-calendar'); }}
-                currentUserId={currentUser?.uid}
                 userData={userData}
-                onSaveArenaRoster={handleSaveArenaRoster}
             />;
-            case 'trivia-album': return <TriviaAlbum onBack={() => { playSound('click'); setView(triviaAlbumBackView); }} userData={userData} onClaimTrivia={handleClaimTrivia} />;
+            case 'trivia-album': return <TriviaAlbum onBack={() => { playSound('click'); setView(triviaAlbumBackView); }} userData={userData} onClaimTrivia={handleClaimTrivia} onRead={handleReadTrivia} onFavorite={handleFavorite} />;
             case 'login-calendar': return <LoginCalendar onBack={() => { playSound('click'); setView('weekly-report'); }} userData={userData} />;
             case 'achievement-hall': return <AchievementHall onBack={() => { playSound('click'); setView('map'); }} userData={userData} />;
-            case 'mistake-notebook': return <MistakeNotebook onBack={() => { playSound('click'); setView('map'); }} mistakeStats={userData?.mistakeStats} onClearFamiliarMistakes={handleClearFamiliarMistakes} onRemoveMistake={handleRemoveMistake} onSavePractice={handleSaveMistakePractice} onReviewStatusChange={handleMistakeReviewStatus} optionPool={getMistakeOptionPool()} />;
-            case 'journey': return <JourneyMode onBack={() => { playSound('click'); setView('map'); }} onViewTrialLog={() => { playSound('click'); setView('trial-log'); }} records={userData?.levelRecords} advMeta={advMeta} mistakeStats={userData?.mistakeStats} phraseProgress={userData?.phraseProgress} arenaTierProgress={userData?.arenaTierProgress} />;
+            case 'mistake-notebook': return <MistakeNotebook correctedToday={userData?.engagement?.reviews?.[getTaipeiDateKey()]?.notes?.length || 0} onBack={() => { playSound('click'); setView('map'); }} mistakeStats={userData?.mistakeStats} onClearFamiliarMistakes={handleClearFamiliarMistakes} onRemoveMistake={handleRemoveMistake} onSavePractice={handleSaveMistakePractice} onReviewStatusChange={handleMistakeReviewStatus} optionPool={getMistakeOptionPool()} />;
+            case 'journey': return <JourneyMode onBack={() => { playSound('click'); setView('map'); }} onViewTrialLog={() => { playSound('click'); setView('trial-log'); }} records={userData?.levelRecords} advMeta={advMeta} mistakeStats={userData?.mistakeStats} phraseProgress={userData?.phraseProgress} />;
             case 'trial-log': return <TrialLogView onBack={() => { playSound('click'); setView('journey'); }} onRetry={() => { playSound('click'); setView('challenge-setup'); }} trialHistory={userData?.trialHistory} />;
             case 'challenge-setup': return <ChallengeSetup onBack={() => { playSound('click'); setView('map'); }} onStart={handleStartChallenge} advMeta={advMeta} />;
             case 'unit-hub': return <UnitHub unitId={selectedNode?.id} onBack={() => setView('map')} onSelectCategory={(cat) => { setSelectedCategory(cat); setView('study'); }} difficulty={selectedDifficulty} onChangeDifficulty={setSelectedDifficulty} />;
@@ -7492,25 +6140,12 @@ const App = () => {
                 {/* 老師後台鎖頭按鈕 - 右上角 */}
                 {/* 老師後台鎖頭按鈕 - 已移除 */}
 
-                <div data-duel-screen={duelEnabled ? view : undefined} className="bg-rpg-bg w-full aspect-[9/16] sm:aspect-[3/4] rounded-lg border-4 border-black overflow-hidden relative shadow-inner">
+                <div data-duel-screen={duelEnabled ? (view==='rank-promotion' ? 'duel' : view) : undefined} className="bg-rpg-bg w-full aspect-[9/16] sm:aspect-[3/4] rounded-lg border-4 border-black overflow-hidden relative shadow-inner">
                     <div className="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))] z-10 pointer-events-none bg-[length:100%_2px,3px_100%]"></div>
                     <div className="relative z-0 h-full overflow-hidden">{renderContent()}</div>
 
-                    <LoginStampModal data={loginStampData} onClose={() => setLoginStampData(null)} />
-                    {inactivityNotice && <div role="dialog" aria-modal="true" aria-label="未登入降階通知" className="absolute inset-0 z-[70] bg-black/80 flex items-center justify-center p-5">
-                        <div className="bg-slate-900 border-2 border-amber-400 p-5 text-white space-y-4">
-                            <p>{inactivityNotice}</p>
-                            <RPGButton onClick={() => setInactivityNotice(null)}>開始挑戰</RPGButton>
-                        </div>
-                    </div>}
-                    <WeeklyArenaSettlementModal
-                        key={weeklyArenaSettlement?.weekStart || 'no-settlement'}
-                        data={weeklyArenaSettlement}
-                        onPrimary={() => handleWeeklyArenaSettlementAction(
-                            weeklyArenaSettlement?.rewardCount > 0 ? 'trivia-album' : 'weekly-report'
-                        )}
-                        onLater={() => handleWeeklyArenaSettlementAction('map')}
-                    />
+                    <LoginStampModal data={view==='rank-promotion'?null:loginStampData} onClose={() => setLoginStampData(null)}
+                        onAlbum={()=>{setLoginStampData(null);setTriviaAlbumBackView(view);setView('trivia-album');}} />
 
                     {/* 老師後台面板 - 嵌入手機螢幕 */}
                     {showTeacherDashboard && (
@@ -7520,7 +6155,7 @@ const App = () => {
                     )}
                 </div>
                 <div className="mt-4 flex justify-between items-end px-4">
-                    <div className="text-gray-500 font-pixel text-[10px]">{userName ? `HERO: ${userName}` : 'INSERT COIN'}</div>
+                    <div className="min-w-0 truncate text-gray-400 font-pixel text-[10px]">{userName ? `HERO: ${userName}` : 'INSERT COIN'}</div>
                     <div className="flex gap-2 items-center">
                         {/* Volume Slider */}
                         <div className="flex items-center gap-1 mr-2 bg-gray-900/50 p-1 rounded-full border border-gray-700">
@@ -7803,12 +6438,7 @@ const RootApp = () => {
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('mistake-preview') === '1') {
         return <React.Suspense fallback={<div>載入測試畫面…</div>}><MistakeNotebookPreview /></React.Suspense>;
     }
-    if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('arena-scoring-preview') === '1') {
-        return <React.Suspense fallback={<div>載入測試畫面…</div>}><ArenaScoringPreview /></React.Suspense>;
-    }
-    const isArenaPreview = new URLSearchParams(window.location.search).get('arena-preview') === '1';
     const isPhrasePreview = new URLSearchParams(window.location.search).get('phrase-preview') === '1';
-    if (isArenaPreview) return <ArenaTierPreviewLab />;
     if (isPhrasePreview) return <PhraseLibraryPreviewLab />;
     return <App />;
 };

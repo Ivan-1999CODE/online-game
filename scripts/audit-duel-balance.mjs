@@ -40,7 +40,7 @@ for(const [p,s] of profiles) {
         let stats=seasonStats({},semester(today));
         for(let i=0;i<500;i++) {
             const m=ten(p,s,rankDifficulty(rankAt(stats.score).index));
-            stats=settleRank(stats,m).stats;
+            stats=settleRank(stats,m,ranks.at(-1)).stats; // Simulate fully eligible players.
             if([28,84,140,200,500].includes(i+1)) series[i].push(stats);
         }
     }
@@ -48,7 +48,8 @@ for(const [p,s] of profiles) {
         const scores=list.map(x=>x.score), med=quantile(scores);
         const peakPct=t=>pct(list.filter(x=>x.peak>=t).length,list.length);
         ranked.push({p,s,games:i+1,med,tier:rankAt(med).label,p10:quantile(scores,.1),p90:quantile(scores,.9),
-            gold:peakPct(2500),platinum:peakPct(4000),diamond:peakPct(6000),master:peakPct(8500),legend:peakPct(12000)});
+            gold:peakPct(ranks[4].starts[0]),platinum:peakPct(ranks[5].starts[0]),diamond:peakPct(ranks[6].starts[0]),
+            master:peakPct(ranks[7].starts[0]),legend:peakPct(ranks[8].starts[0])});
     }
 }
 const difficulty=[];
@@ -117,7 +118,7 @@ function run(days,count,p,s,buy=true) {
         w=reward(w,'solo',at,{hits,perfect:hits===10});
         for(let j=0;j<count;j++) {
             const m=ten(p,s,rankDifficulty(rankAt(stats.score).index));
-            const r=settleRank(stats,m);
+            const r=settleRank(stats,m,ranks.at(-1));
             stats=r.stats;
             w=rewardDuel(w,{...m,opponent:findOpponent(w,rand)},at);
             rankRewards(w,rankAt(stats.score).index,r.change.newTier);

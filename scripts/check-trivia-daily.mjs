@@ -1,0 +1,152 @@
+// Only run against npm run dev:duel. Storage and clock changes are confined to throwaway pages.
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+import {TRIVIA_CARDS} from '../src/constants/triviaData.js';
+import {todayCard} from '../src/utils/adventure.js';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const browser=await chromium.launch({channel:'chrome'});
+const base='http://127.0.0.1:5186';
+const start=Date.parse('2026-12-28T23:57:00+08:00');
+const number=card=>'#'+String(TRIVIA_CARDS.indexOf(card)+1).padStart(3,'0');
+async function test(width,height,colorScheme) {
+    const p=await browser.newPage({viewport:{width,height},colorScheme,reducedMotion:'reduce'});
+    await p.setExtraHTTPHeaders({'x-trivia-fixture':'1'});
+    const errors=[];
+    p.on('pageerror',e=>errors.push(e.message));
+    await p.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+    await p.clock.install({time:new Date(start)});
+    p.setDefaultTimeout(8000);
+    const button=name=>p.getByRole('button',{name}).first();
+    const daily=p.locator('.trivia-daily');
+    const tile=card=>button(new RegExp('^'+number(card)+' '));
+    const modal=p.getByRole('dialog');
+    const data=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('english-quest-duel-v1-daily'))['users/student-daily']);
+    const shot=async name=>{
+        assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+        assert.ok(await p.locator('.trivia-heading,.trivia-daily,.trivia-actions,dialog,.trivia-sheet').evaluateAll(
+            els=>els.every(el=>el.scrollWidth<=el.clientWidth+1)),name+' horizontal overflow');
+        await p.screenshot({path:'outputs/trivia-daily/'+width+'-day-'+name+'.png'});
+    };
+    try {
+        await p.goto(base+'/?student=daily&signedout');
+        await button(/GOOGLE LOGIN/i).click();
+        await button('自選券 × 8').waitFor();
+        const original=await data();
+        const first=todayCard(start),second=todayCard(start+86400000);
+        assert.equal(first.group,'english');
+        assert.notEqual(first.id,second.id);
+        await daily.hover();
+        await shot('hover');
+        assert.ok(await tile(first).isDisabled());
+        await daily.click();
+        await modal.waitFor();
+        assert.equal(await modal.locator('#trivia-title').innerText(),first.title);
+        assert.equal(await button('加入最愛').count(),0);
+        assert.equal(await modal.locator('.pack-grip').count(),0);
+        assert.deepEqual((await data()).triviaCollection,original.triviaCollection);
+        assert.deepEqual((await data()).triviaRewardClaims,original.triviaRewardClaims);
+        await p.keyboard.press('Tab');
+        await shot('read');
+        await p.keyboard.press('Escape');
+        assert.ok(await tile(first).isDisabled());
+        await button('再讀一次').click();
+        await modal.waitFor();
+        await p.clock.fastForward(4*60*1000);
+        await modal.waitFor({state:'hidden'});
+        assert.ok((await daily.innerText()).includes(number(second)));
+        assert.ok(await tile(first).isDisabled());
+        assert.ok(await tile(second).isDisabled());
+        assert.ok(!(await p.locator('body').innerText()).includes(first.title));
+        await shot('midnight');
+        // A profile from the old build can still have weekly reads and unowned favorites.
+        await p.evaluate(({first,second,week})=>{
+            const key='english-quest-duel-v1-daily';
+            const rows=JSON.parse(localStorage.getItem(key));
+            const player=rows['users/student-daily'];
+            player.triviaFavorites=[first,second];
+            player.triviaReading={week,ids:[first,second]};
+            player.adventureBook.credits=player.adventureBook.credits.filter(t=>!t.choice);
+            rows.version++;
+            localStorage.setItem(key,JSON.stringify(rows));
+        },{first:first.id,second:second.id,week:Date.parse('2026-12-28T00:00:00+08:00')});
+        await p.reload();
+        await button(/GOOGLE LOGIN/i).click();
+        await button('再讀一次').waitFor();
+        assert.ok(await tile(first).isDisabled());
+        assert.ok(await tile(second).isDisabled());
+        assert.ok(await button('自選券 × 0').isDisabled());
+        await button('★ 最愛').click();
+        await p.getByText('目前沒有符合條件的最愛').waitFor();
+        await shot('old-favorites');
+        await daily.click();
+        await modal.getByText(/目前沒有自選券/).waitFor();
+        assert.equal(await button('用 1 張自選券').count(),0);
+        assert.equal(await button('加入最愛').count(),0);
+        await shot('no-ticket');
+        await button('返回收藏冊').click();
+        await button('★ 最愛').click();
+        await button('教師預覽').click();
+        await p.getByLabel('教師預覽密碼').fill('1999');
+        await button('確認').click();
+        assert.ok(await tile(first).isEnabled());
+        await tile(first).click();
+        await modal.waitFor();
+        assert.equal(await button('加入最愛').count(),0);
+        await shot('teacher-view');
+        await button('收回收藏冊').click();
+        await button('退出教師預覽').click();
+        assert.ok(await tile(first).isDisabled());
+        assert.deepEqual((await data()).triviaCollection,original.triviaCollection);
+        assert.deepEqual((await data()).triviaRewardClaims,original.triviaRewardClaims);
+        // The 30-day reward now grants an ordinary choice plus a separate guaranteed draw.
+        await p.evaluate(()=>{
+            const key='english-quest-duel-v1-daily';
+            const rows=JSON.parse(localStorage.getItem(key));
+            const player=rows['users/student-daily'];
+            player.engagement.adventure.totalDays=30;
+            rows.version++;
+            localStorage.setItem(key,JSON.stringify(rows));
+        });
+        await p.reload();
+        await button(/GOOGLE LOGIN/i).click();
+        await button('自選券 × 1').waitFor();
+        assert.match(await p.locator('#random-hint').innerText(),/必得金卡/);
+        assert.doesNotMatch(await p.locator('#choice-hint').innerText(),/金卡|%/);
+        await daily.click();
+        await modal.getByText(/開包揭曉卡色/).waitFor();
+        await shot('achievement');
+        await button('用 1 張自選券收藏 '+number(second)).click();
+        await modal.locator('.pack-result').waitFor();
+        assert.match(await modal.innerText(),/[藍金]卡已永久收藏/);
+        const saved=await data();
+        assert.equal(saved.triviaRewardClaims['milestone:30'].cardId,second.id);
+        assert.equal(saved.triviaRewardClaims['milestone:30'].splitGold,true);
+        await button('收回收藏冊').click();
+        await daily.click();
+        await button('取消最愛').waitFor();
+        assert.equal(await button('用 1 張自選券').count(),0);
+        assert.deepEqual((await data()).triviaRewardClaims,saved.triviaRewardClaims);
+        await button('收回收藏冊').click();
+        await button('隨機券').click();
+        await modal.locator('.pack-result').waitFor();
+        assert.match(await modal.innerText(),/金卡已永久收藏/);
+        const awarded=await data();
+        const bonus=awarded.triviaRewardClaims['milestone:30:gold'].cardId;
+        assert.notEqual(bonus,second.id);
+        assert.equal(awarded.triviaCollection[bonus].isSpecial,true);
+        await button('收回收藏冊').click();
+        assert.doesNotMatch(await p.locator('#random-hint').innerText(),/必得金卡/);
+        assert.ok(await button('自選券 × 0').isDisabled());
+        assert.deepEqual(errors,[]);
+        console.log('passed',width,colorScheme,'free reading / Taipei midnight / legacy favorites / no tickets / teacher');
+    } catch(e) {
+        await p.screenshot({path:'outputs/trivia-daily/'+width+'-day-error.png'});
+        console.log(width,errors,(await p.locator('body').innerText()).slice(0,240));
+        throw e;
+    } finally { await p.close(); }
+}
+try {
+    await test(390,844,'dark');
+    await test(320,568,'light');
+    await test(1280,900,'light');
+} finally { await browser.close(); }

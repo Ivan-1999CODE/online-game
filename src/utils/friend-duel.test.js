@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { allowance, friendService, settle } from '../../scripts/friend-rooms.mjs';
+import { friendService, settle } from '../../scripts/friend-rooms.mjs';
 import { getArenaWeeklyStats, arenaWeekRange } from './arena-scoring.js';
 import { playerWallet } from './duel-rewards.js';
 import { careerStats } from './duel-ranks.js';
@@ -12,7 +12,7 @@ function match(users,hp=[70,35],n=8,hits=[4,2]) {
         state:{hp,hits}};
 }
 const pair=['ready','blue'];
-test('three consecutive timeouts for either player void both scores and preserve the valid match quota',()=>{
+test('three consecutive timeouts for either player invalidate the practice without affecting the next practice',()=>{
     for(const side of [0,1]) for(const log of ['---yyyyy','yy---yyy','yyyyy---','yyyyy----n']){
         const game=match(pair,[90,90],8,[5,5]);
         game.players[side].log=[...log].map(key=>({id:key==='-'?null:key,correct:key==='y'}));
@@ -21,15 +21,13 @@ test('three consecutive timeouts for either player void both scores and preserve
         for(const user of pair) {
             const entry=result.entries[user];
             assert.match(entry.reason,/連續 3 題逾時/);
-            assert.equal(entry.points,0);
+            assert.equal(entry.points,undefined);
             assert.equal(entry.attempt.arenaEligible,false);
             assert.equal(getArenaWeeklyStats([entry.attempt],arenaWeekRange(base)).duel.count,0);
         }
         assert.equal(settle(game,[result],base+1),result);
-        assert.deepEqual(allowance([result],pair,base).map(q=>q.used),[0,0]);
         const next=settle(match(pair),[result],base+2);
-        assert.equal(next.entries.ready.points,150);
-        assert.equal(next.entries.blue.points,50);
+        assert.equal(next.valid,true);
     }
 });
 
@@ -40,55 +38,39 @@ test('two timeouts followed by an active wrong answer reset the streak even when
     }
     const result=settle(game,[],base);
     assert.equal(result.valid,true);
-    for(const user of pair) assert.equal(result.entries[user].points,100);
+    for(const user of pair) assert.equal(result.entries[user].points,undefined);
 });
-test('friend receipts use actual result and half points without wallet, win or season credit',()=>{
-    for(const [hp,points,category] of [[[88,25],150,'wins'],[[41,41],100,'draws'],[[0,33],50,'losses']]) {
+test('friend receipts retain actual result without points, wallet, win or season credit',()=>{
+    for(const hp of [[88,25],[41,41],[0,33]]) {
         const r=settle(match(pair,hp,10),[],base);
-        assert.equal(r.entries.ready.points,points);
-        assert.equal(r.entries.blue.points,200-points);
         const a=r.entries.ready.attempt;
-        const stats=getArenaWeeklyStats([a,a],arenaWeekRange(base));
-        assert.equal(stats.duel[category],1);
-        assert.equal(stats.duel.score,points);
+        assert.deepEqual([a.score,a.rivalScore],hp);
+        assert.equal(a.arenaScore,undefined);
+        assert.equal(getArenaWeeklyStats([a,a],arenaWeekRange(base)).duel.score,0);
         const record={arenaHistory:{x:a}};
         assert.equal(playerWallet(record).correct,0);
         assert.deepEqual(careerStats(record),careerStats({}));
     }
 });
-test('first valid pair only, switch sides, per-account cap, Taipei reset and duplicate settlement',()=>{
+test('practice requires active answers, ignores former daily quota and is idempotent',()=>{
     const history=[];
-    function pay(game,t=base) {
-        const result=settle(game,history,t);
+    function play(game) {
+        const result=settle(game,history,base);
         history.push(result);
-        return result.entries.ready.points;
+        return result.valid;
     }
-    assert.equal(pay(match(pair,undefined,4)),0);
-    assert.equal(pay(match(pair,undefined,5,[4,0])),0);
+    assert.equal(play(match(pair,undefined,4)),false);
+    assert.equal(play(match(pair,undefined,5,[4,0])),false);
     const timeout=match(pair,undefined,5);
     timeout.players[1].log[0].id=null;
-    assert.equal(pay(timeout),0);
+    assert.equal(play(timeout),false);
     const first=match(pair);
-    assert.equal(pay(first),150);
+    assert.equal(play(first),true);
     assert.equal(settle(first,history,base),history.at(-1));
-    assert.equal(pay(match([...pair].reverse())),0);
-    assert.equal(pay(match(['ready','green'])),150);
-    assert.equal(pay(match(['ready','gold']),base+86400000-1),0);
-    assert.equal(history.at(-1).entries.gold.points,50);
-    assert.equal(pay(match(pair),base+86400000),150);
-});
-test('friend scores share the ordinary daily 5 and weekly 25 slots',()=>{
-    const rows=[];
-    for(let i=0;i<7;i++) {
-        const day=base+i*86400000;
-        rows.push(settle(match(pair),[],day).entries.ready.attempt);
-        for(let j=0;j<5;j++) rows.push({timestamp:new Date(day+j).toISOString(),mode:'duel',id:randomUUID(),
-            completed:true,scoringVersion:2,plannedQuestions:10,totalQuestions:10,correctCount:4,score:4,rivalCorrect:5});
+    for(const users of [[...pair].reverse(),['ready','green'],['ready','gold'],pair]) {
+        assert.equal(play(match(users)),true);
+        assert.equal(history.at(-1).entries.ready.points,undefined);
     }
-    const result=getArenaWeeklyStats(rows,arenaWeekRange(base));
-    assert.equal(result.duel.score,7*150+18*100);
-    assert.equal(result.duel.count,25);
-    assert.ok(result.daily.every(d=>d.selected.length===5));
 });
 
 function open() {
@@ -122,7 +104,7 @@ test('inactive players time out, neither earns credit, rematch then leave does n
     for(let n=1000;n<=79000;n+=1000) {act(0,'poll',n);act(1,'poll',n);}
     assert.equal(h.length,1);
     assert.equal(h[0].valid,false);
-    assert.equal(h[0].entries.blue.points,0);
+    assert.equal(h[0].entries.blue.points,undefined);
     assert.equal(act(0,'poll',80000).phase,'result');
     start();
     assert.equal(act(1,'leave',1000).phase,'closed');

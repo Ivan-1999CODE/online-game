@@ -1,17 +1,17 @@
 import { scoredRow, totals } from './duel-scoring.js';
 import { settleMastery, styleHero } from './hero-mastery.js';
 import { trialAnswers } from './duel-trial.js';
-import { studyUpdate, claimStudy } from './duel-study.js';
+import { studyUpdate, claimStudy, studyProgress, recoverStudy } from './duel-study.js';
 import { advanceSeason, claimSeason } from './duel-season.js';
 import { collection, doc, documentId, getDocs, query, runTransaction, where } from 'firebase/firestore';
 import { normaliseEnglish } from '../constants/quizOptionRules.js';
-import { arenaWeekRange, getArenaRoundScore, getArenaWeeklyStats, isDuelWeek } from './arena-scoring.js';
-import { arenaNow, publicArenaSummary } from './arena-session-service.js';
+import { getArenaRoundScore, isDuelWeek } from './arena-scoring.js';
+import { arenaNow, applyStudyPromotion, publishRank } from './arena-session-service.js';
+import { duelQualifies, recordCorrection, stamp, stampNotice } from './adventure.js';
 import { applyMistakePractice } from './mistake-notebook.js';
-import { coinPlan, drawPools, firstSecret, playerWallet, purchase, rewardReview, rewardDuel, rankRewards } from './duel-rewards.js';
-import { rankAt, semester, seasonStats, settleRank } from './duel-ranks.js';
+import { coinPlan, drawPools, firstSecret, playerWallet, purchase, stampWallet, rewardReview, rewardDuel, rankRewards } from './duel-rewards.js';
+import { rankAt, semester, seasonStats, settleRank, checkLegacyRank } from './duel-ranks.js';
 import { personalPool } from './duel-questions.js';
-import { maskArenaName } from './arena-simulations.js';
 
 export async function loadStandings(db, key) {
     const result = await getDocs(query(collection(db, 'duelLeaderboard'), where('seasonKey','==',key)));
@@ -28,7 +28,8 @@ export function reserveMatch(data, action, now) {
     const record = { forfeit:true, seasonKey, at:now };
     if (seasonKey) {
         const prior = seasonStats(data, season);
-        if (prior.score !== score || (prior.shields ?? 0) !== (action.shields ?? 0)) return null;
+        if (prior.score !== score || (prior.shields ?? 0) !== (action.shields ?? 0)
+            || !!prior.pending !== !!action.pending) return null;
         const {stats,change} = settleRank(prior, {arenaScore:100, correctCount:0, forfeit:true});
         record.exitRanking = change;
         record.prior = prior;
@@ -43,7 +44,14 @@ export function completeMatch(match, data, receipt, now) {
     if (!receipt?.forfeit || data.duelStartId !== match.id || match.seasonKey !== receipt.seasonKey) return null;
     const key = receipt.seasonKey;
     if (key && (key !== semester(now).key || key !== semester(match.at).key)) return null;
-    const base = key ? { ...data, duelSeasons:{...data.duelSeasons, [key]:receipt.prior} } : data;
+    // Another tab may have earned the held promotion during the reservation.
+    // Keep its payout and protection, replacing only the provisional loss.
+    const current = data.duelSeasons?.[key];
+    const reserved = current?.beforeLearning && !receipt.prior?.beforeLearning
+        ? checkLegacyRank(receipt.prior,studyProgress(data.duelStudy)) : receipt.prior;
+    const prior = key && reserved.pending && current && !current.pending
+        ? {...reserved,pending:false,shields:current.shields} : reserved;
+    const base = key ? { ...data, duelSeasons:{...data.duelSeasons, [key]:prior} } : data;
     const outcome = scoreMatch(match,base,now);
     if (outcome) {
         outcome.updates.duelStartId = null;
@@ -68,11 +76,25 @@ export async function loadPersonalPool(db, uid, data, cache, levels) {
         });
     }
     const result = personalPool(data, cache.values());
-    if (result.unlocked && !data.duelUnlocked) {
+    if ((result.unlocked && !data.duelUnlocked) || !data.duelStudy?.recovered) {
         const ref = doc(db, 'users', uid);
         await runTransaction(db, async tx => {
             const current = (await tx.get(ref)).data();
-            if (!current.duelUnlocked && personalPool(current, cache.values()).unlocked) tx.update(ref, { duelUnlocked: true });
+            const verified = personalPool(current,cache.values());
+            const updates = {};
+            if (!current.duelUnlocked && verified.unlocked) updates.duelUnlocked = true;
+            if (!current.duelStudy?.recovered) {
+                const now = arenaNow();
+                updates.duelStudy = recoverStudy(current,verified.pool,now);
+                const {key} = semester(now);
+                const prior = key && current.duelSeasons?.[key];
+                const stats = checkLegacyRank(prior,studyProgress(updates.duelStudy));
+                if (stats !== prior) {
+                    updates.duelSeasons = {...current.duelSeasons,[key]:stats};
+                    publishRank(tx,db,uid,current,key,stats);
+                }
+            }
+            if (Object.keys(updates).length) tx.update(ref,updates);
         });
     }
     return result;
@@ -86,9 +108,7 @@ export function scoreMatch(match, data, now) {
             || !r.options.some(o => o.id === r.rival) || (r.answer !== null && !r.options.some(o => o.id === r.answer)))) {
         throw new Error('對戰紀錄不完整，無法結算。');
     }
-    const range = arenaWeekRange(at);
-    if (!isDuelWeek(at) || now >= range.endMs || now < range.startMs
-        || data.weeklyArenaResults?.[range.startMs] || data.arenaTierProgress?.lastSettledWeek >= range.startMs) return null;
+    if (!isDuelWeek(at) || !Number.isFinite(now) || at > now) return null;
     const correctCount = rows.filter(row => row.answer === row.target.id).length;
     const rivalCorrect = rows.filter(row => row.rival === row.target.id).length;
     // Old pending submissions have no recorded player times. Preserve their original scoring.
@@ -101,27 +121,28 @@ export function scoreMatch(match, data, now) {
         completed: true, plannedQuestions: 10, totalQuestions: 10, ...(timed ? { ...totals(scored), bonusOnly: true } : { score: correctCount }),
         correctCount, rivalCorrect, opponent, rematch };
     // An active 0/10 is still a draw or loss for ranks and career history.
-    // Only the weekly record is ineligible. Leave previously issued receipts intact.
+    // 300 / 200 / 100 remain the compatible outcome codes for rewards and rank.
     attempt.arenaScore = getArenaRoundScore(attempt);
     const zeroCorrect = !idleReason && correctCount === 0;
-    const weeklyAttempt = zeroCorrect
+    const historyAttempt = zeroCorrect
         ? {...attempt, zeroCorrect:true, resultScore:attempt.arenaScore, arenaEligible:false, arenaScore:0}
         : attempt;
     const history = data.arenaHistory || {};
     if (history[id]) throw new Error('本場已結算。');
     const season = semester(at);
     const ranked = season.key && match.seasonKey === season.key && semester(now).key === season.key;
-    const arenaHistory = { ...history, [id]: {...weeklyAttempt, ranked:Boolean(ranked)} };
-    const before = getArenaWeeklyStats(Object.values(history), range);
-    const after = getArenaWeeklyStats(Object.values(arenaHistory), range);
+    const arenaHistory = { ...history, [id]: {...historyAttempt, ranked:Boolean(ranked)} };
     const answers = idleReason ? [] : scored.filter(row=>row.answer===row.target.id && row.target.source!=='phrases')
         .map(row=>({word:row.target.word,answeredAt:row.answeredAt}));
+    arenaHistory[id].learnedWords = answers.map(a=>normaliseEnglish(a.word));
     const duelWallet = advanceSeason(rewardDuel(old, attempt, at),answers,true,at,now);
     const dailyCoins = duelWallet.coins - old.coins;
-    const study = idleReason ? {} : studyUpdate(data.duelStudy,answers,at);
-    const ranking = ranked ? settleRank(seasonStats(data, season), attempt) : null;
+    const learning = {duelWallet,...(idleReason ? {} : studyUpdate(data.duelStudy,answers,at))};
+    const ranking = ranked ? settleRank(seasonStats(data, season), attempt,
+        studyProgress(learning.duelStudy || data.duelStudy)) : null;
+    const promotion = !ranked && !match.seasonKey ? applyStudyPromotion(data,learning,at,now) : null;
     if (ranking && !idleReason) {
-        rankRewards(duelWallet, rankAt(ranking.stats.score).index, ranking.change.newTier, !zeroCorrect);
+        rankRewards(duelWallet, rankAt(ranking.stats.score,ranking.stats.pending).index, ranking.change.newTier, !zeroCorrect);
         if (zeroCorrect) ranking.change.zeroCorrect = true;
         ranking.change.poolComplete = drawPools(duelWallet).covered;
     }
@@ -138,11 +159,14 @@ export function scoreMatch(match, data, now) {
             lastWrongAt: attempt.timestamp, reviewStatus: 'pending', familiarAt: null, lastPracticeCorrect: false };
     }
     return {
-        updates: { arenaHistory, mistakeStats, duelPractice, duelWallet, heroMastery, ...study, lastDuelId: id, duelUnlocked: true,
+        updates: { arenaHistory,
+            duelRecentGames: [{words: scored.map(row=>normaliseEnglish(row.target.word))},
+                ...(data.duelRecentGames || []).slice(0,4)],
+            mistakeStats, duelPractice, heroMastery, ...learning, lastDuelId: id, duelUnlocked: true,
             ...(ranked ? {duelSeasons: { ...data.duelSeasons, [season.key]: ranking.stats }} : {}),
             duelTrial: trialAnswers(data.duelTrial, at, rows.map(r => ({ word: r.target.word, correct: r.answer === r.target.id })), true) },
-        recap: { ...match, ...arenaHistory[id], idleReason, mastery, rows: scored, added: after.score - before.score, total: after.score, corrected: [],
-            ranking: ranking?.change ?? null,
+        recap: { ...match, ...arenaHistory[id], idleReason, mastery, rows: scored, corrected: [],
+            ranking: ranking?.change ?? null, promotion,
             coinDetail: idleReason || zeroCorrect ? null : {
                 ...coinPlan(old, 'duel', at, {points:attempt.arenaScore, perfect:correctCount === 10}),
                 rank:duelWallet.coins - old.coins - dailyCoins
@@ -154,7 +178,7 @@ export function scoreMatch(match, data, now) {
 
 // The full immutable question set lives outside the player document. Corrections have
 // separate receipts, so even an old retry cannot overwrite a newer answer or purchase.
-export async function commitDuel(db, uid, action, addDay) {
+export async function commitDuel(db, uid, action) {
     if (!uid || !action.eventId) throw new Error('請重新登入。');
     const user = doc(db, 'users', uid);
     const receipt = doc(db, 'users', uid, 'duelEvents', action.eventId);
@@ -200,15 +224,17 @@ export async function commitDuel(db, uid, action, addDay) {
             if (!outcome) return { data, closed: true };
             const { recap } = outcome;
             updates = outcome.updates;
-            const stamp = recap.idleReason ? {changed:false} : addDay(data, recap.at);
-            if (stamp.changed) updates.engagement = stamp.engagement;
-            record = { recap, stamped: stamp.changed };
-            const range = arenaWeekRange(recap.at);
-            if (recap.arenaEligible !== false) tx.set(doc(db, 'weeklyLeaderboard', range.startMs + '_' + uid),
-                publicArenaSummary(uid, { ...data, ...updates }, range));
+            const day = duelQualifies(recap) ? stamp(data,recap.at) : {changed:false};
+            if (day.changed) {
+                updates.engagement = day.engagement;
+                recap.studyReward = stampNotice(day.engagement,recap.at,now);
+                updates.duelWallet = stampWallet({...data,...updates},recap.at,day.engagement);
+            }
+            record = { recap, stamped:day.changed };
         } else if (action.kind === 'correct') {
             const original = doc(db, 'users', uid, 'duelEvents', action.matchId);
-            const { recap } = (await tx.get(original)).data();
+            const recap = (await tx.get(original)).data()?.recap;
+            if (!recap) throw new Error('請先完成並儲存這場對戰。');
             const row = recap.rows.find(q => q.target.id === action.id);
             if (!row || row.answer === action.id || !row.options.some(o => o.id === action.answer)) throw new Error('無效的訂正紀錄。');
             const isCorrect = action.answer === action.id;
@@ -224,6 +250,16 @@ export async function commitDuel(db, uid, action, addDay) {
                     const finished = recap.rows.every(q => q.target.id === q.answer || recap.corrected.includes(q.target.id));
                     const fresh = !data.mistakeStats?.[action.id]?.lastPracticeCorrect;
                     const next = rewardReview(before, now, fresh, finished && !recap.zeroCorrect);
+                    updates.engagement = recordCorrection(data,now,action.id);
+                    if (finished && recap.correctCount < 5 && duelQualifies(recap)) {
+                        const day = stamp({...data,...updates},now);
+                        updates.engagement = day.engagement;
+                        recap.correctedCheckIn = true;
+                        if (day.changed) {
+                            recap.studyReward = stampNotice(day.engagement,now);
+                            Object.assign(next,stampWallet({...data,duelWallet:next},now,day.engagement));
+                        }
+                    }
                     updates.duelWallet = next;
                     if (finished && !recap.zeroCorrect) recap.reviewCoins = next.coins - before.coins;
                     recap.tickets = (recap.tickets || 0) + next.tickets - before.tickets;
@@ -245,11 +281,7 @@ export async function commitDuel(db, uid, action, addDay) {
         if (updates.duelSeasons) {
             const key = semester(now).key;
             const stats = updates.duelSeasons[key];
-            tx.set(doc(db,'duelLeaderboard',key + '_' + uid), {
-                userId:uid, seasonKey:key, score:stats.score,
-                eligible:stats.wins + stats.draws + stats.losses > 0,
-                maskedName:maskArenaName(data.studentName || '勇者')
-            });
+            publishRank(tx,db,uid,data,key,stats);
         }
         tx.update(user, updates);
         tx.set(receipt, record);

@@ -3,7 +3,7 @@ import { BookOpen, Store, Ticket, Coins, ChevronLeft, ChevronRight, MapPin, Chec
 import { masteryView } from '../utils/hero-mastery.js';
 import { playVictory, stopVictory } from '../utils/audio.js';
 import { achievements, drawPools, heroes, prices, shop, drawTable, firstRank, firstSecret, legend, rarities, shardCost, pityLimit } from '../utils/duel-rewards.js';
-import { ranks, semester, seasonStats, rankAt } from '../utils/duel-ranks.js';
+import { ranks, semester } from '../utils/duel-ranks.js';
 import { RankArt } from './DuelRanks.jsx';
 import { ARENA_DAY_MS, arenaDateKey, arenaWeekRange } from '../utils/arena-scoring.js';
 import { arenaNow } from '../utils/arena-session-service.js';
@@ -11,8 +11,9 @@ import { createSessionId } from '../utils/session-id.js';
 import DrawDialog from './DrawDialog.jsx';
 import SecretHero from './SecretHero.jsx';
 import SeasonHero from './SeasonHero.jsx';
-import { firstSeasonHero, rosterSize, seasonHeroes } from '../utils/duel-season.js';
+import { firstSeasonHero, rosterIds, rosterSize, seasonHeroes, starHero } from '../utils/duel-season.js';
 import { SeasonLink } from './SeasonMissions.jsx';
+import { studyProgress } from '../utils/adventure.js';
 import { HeroBadge } from './MasteryArt.jsx';
 import HeroPortrait from './HeroPortrait.jsx';
 import { heroPalette } from '../utils/duel-shop.js';
@@ -52,12 +53,13 @@ export function Sparkles() {
 }
 
 export function DuelBanner({ onOpen, data }) {
-    const season = semester(arenaNow());
-    const stats = seasonStats(data, season);
-    const rank = rankAt(stats.score);
-    return <button onClick={onOpen} className="duel-banner rank-border" style={{'--accent':rank.color}}>
-        <span><RankArt index={rank.index} size={54}/></span>
-        <span>英雄競技場<small>{season.key ? rank.label + ' · ' + stats.score.toLocaleString() + ' 分' : '季前賽 · 休閒對戰'}</small></span>
+    const {stars}=studyProgress(data?.engagement?.adventure,arenaNow());
+    return <button onClick={onOpen} className="duel-banner rank-border" style={{'--accent':'#fbbf24'}}>
+        <span className={stars>=20?'star-frame star-orbit':stars>=8?'star-frame':''}>
+            <Hero id={data?.duelWallet?.hero ?? 0} size={stars>=8?44:54}/>
+            {stars>=4 && <i className="star-medal" aria-label="晨星徽章">★</i>}
+        </span>
+        <span>英雄競技場<small>排位賽 · 休閒賽</small></span>
         <b>進入 ›</b>
     </button>;
 }
@@ -204,7 +206,8 @@ function DrawProgress({ w, covered, guaranteed, onlyLegend, exchange, busy }) {
 
 function Album({w, mastery, open, request, name, ownedOnly, setOwnedOnly}) {
     const now = arenaNow();
-    const total = rosterSize(now,w.owned,true);
+    const ids = rosterIds(now,w.owned,true);
+    const total = ids.length;
     const season = semester(now);
     const view = masteryView(mastery?.[w.hero],w.hero);
     const details = () => open('mastery');
@@ -231,7 +234,8 @@ function Album({w, mastery, open, request, name, ownedOnly, setOwnedOnly}) {
             <button className="duel-listen gold" aria-label={'試聽'+heroes[w.hero]+'的勝利音效'}
                 onClick={()=>playVictory(w.hero)}><Volume2 size={17}/>試聽</button>
         </div>
-        <div className="duel-three album-grid">{heroes.slice(0,total).map((title,id)=>{
+        <div className="duel-three album-grid">{ids.map(id=>{
+            const title = heroes[id];
             const mission = seasonHeroes[id-firstSeasonHero];
             const owned = w.owned.includes(id);
             if (ownedOnly && !owned) return null;
@@ -244,6 +248,7 @@ function Album({w, mastery, open, request, name, ownedOnly, setOwnedOnly}) {
                     <small>累積答對與連續學習包含單人和對戰，全對場數只算對戰。</small></div>}
                 {!ownedOnly && id === firstRank && <div className="secret-title">排位夥伴 · 每個大段位 1 隻
                     <small>首場排位解鎖木牌夥伴，升階後永久保留。</small></div>}
+                {!ownedOnly && id===starHero && <div className="secret-title">全勤限定 · 累積 12 顆星星</div>}
                 {!ownedOnly && mission?.week===1 && <div className="secret-title">{semester(mission.start).title} · 賽季角色
                     <small>{activeMission?'點選未取得的角色查看賽季任務。':'已取得的角色永久保留。'}</small></div>}
                 <Tag className={'duel-cell'+(owned?' owned':'')+(active?' deployed':'')}

@@ -9,7 +9,7 @@ import { scoredRow, totals, DUEL_MS } from '../utils/duel-scoring.js';
 import { Hero, Sparkles } from './DuelHeroes.jsx';
 import HeroPortrait from './HeroPortrait.jsx';
 import DuelReport from './DuelReport.jsx';
-import { RankResult, rankRevealDelay } from './DuelRanks.jsx';
+import { RankResult, RankChallenge, rankRevealDelay } from './DuelRanks.jsx';
 import { pairingTime } from '../utils/duel-scenes.js';
 
 const selected = (row, id) => row.options.find(o => o.id === id);
@@ -111,7 +111,7 @@ function QuitDialog({ game, resume, leave }) {
             <LogOut size={34} className="rose"/>
             <h2 id="quit-title">要退出這場對戰嗎？</h2>
             <p>退出算落敗，<b className="rose">{!game.seasonKey ? '不影響段位' :
-                game.loss ? '排位扣 ' + -game.loss + ' 分' : '排位 0 分'}</b><br/>本場不發獎勵，也不計入週聯賽。</p>
+                game.loss ? '排位扣 ' + -game.loss + ' 分' : '排位 0 分'}</b><br/>本場不發獎勵，也不打卡。</p>
             {game.shields > 0 && <small className="gold">中離不受保護，仍會用掉 1 面護盾。</small>}
             <small>作答倒數仍在進行</small>
             <div className="duel-two"><button className="primary" autoFocus onClick={resume}>繼續作答</button>
@@ -305,7 +305,7 @@ export function Finale({ recap, done }) {
         {recap.ranking && <div className={'duel-settlement' + (finished ? '' : ' pending')}>
             <RankResult ranking={recap.ranking} animate={finished && !reduce}/>
         </div>}
-        <button onClick={done}>{!finished || !showTotal ? '跳過動畫' : recap.ranking?.promoted ? '查看晉級 ›' :
+        <button onClick={done}>{!finished || !showTotal ? '跳過動畫' : recap.ranking?.promoted || recap.promotion ? '查看晉級 ›' :
             recap.ranking?.demoted ? '查看降階 ›' : recap.ranking?.blocked ? '查看護盾 ›' : '看答題回顧 ›'}</button>
     </div>;
 }
@@ -321,7 +321,7 @@ function ReviewScore({ mine, right, time, points }) {
     </div>;
 }
 
-export function Recap({ recap, retry, start, open, records }) {
+export function Recap({ recap, retry, start, open, records, goal, score }) {
     const remaining = pending(recap);
     return <div className="duel-stack duel-recap">
         <div className="duel-result">
@@ -330,13 +330,16 @@ export function Recap({ recap, retry, start, open, records }) {
             <div className="duel-them">{heroes[recap.opponent]}<strong>{recap.rivalScore ?? recap.rivalCorrect}</strong></div>
         </div>
         <small className="rank-payout"><span>{recap.ranking?'排位賽':'休閒賽'}</span>
-            <span>週聯賽 +{recap.added}</span>
-            {recap.zeroCorrect ? <span>未答對任何題目，不計入週榜</span>
-                : !recap.added && !recap.idleReason && <span>未提高週榜分數</span>}
+            {!recap.idleReason && <span>{recap.zeroCorrect ? '全錯不打卡' :
+                recap.correctCount>=5 ? '已達打卡條件' : recap.correctedCheckIn ? '已訂正補打卡' :
+                remaining.length ? '訂正全場錯題可補打卡' : '已完成訂正'}</span>}
         </small>
-        {recap.idleReason && <small className="rose">{recap.idleReason}，不計週聯賽與完賽。{recap.ranking && '排位比照中離扣分，護盾無效。'}</small>}
+        {!!recap.studyReward?.awards?.length && <small className="text-amber-200" role="status">打卡獎勵 · {recap.studyReward.awards.join('、')}</small>}
+        {recap.idleReason && <small className="rose">{recap.idleReason}，不計打卡與完賽。{recap.ranking && !recap.ranking.pending && '排位比照中離扣分，護盾無效。'}</small>}
         <DuelReport recap={recap} current={records?.[recap.mastery?.hero]?.count} details={()=>open('mastery',recap.mastery.hero)}/>
         <RankResult ranking={recap.ranking}/>
+        {goal?.pending && <RankChallenge {...{goal,score,open}} play={()=>start()}/>}
+        {recap.promotion && <small className="mint">跨日或單字目標達成，已完成晉級！</small>}
         {recap.seasonKey && !recap.ranking && <small>賽季已切換，本場不計排位分。</small>}
         {!recap.bonusOnly && recap.rivalScore != null && <small>舊制紀錄 · 此場答錯或逾時有扣分</small>}
         {remaining.length > 0 && <button className="primary" onClick={retry}>重練 {remaining.length} 題</button>}

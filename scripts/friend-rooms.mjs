@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { arenaDateKey, getArenaRoundScore } from '../src/utils/arena-scoring.js';
+import { arenaDateKey } from '../src/utils/arena-scoring.js';
 import { createDeck, createFight, answer, land, ROUND, GUARD, LIMIT, GOOD, MISS } from '../src/utils/duel-combat.js';
 import { profiles } from '../src/utils/friend-profiles.js';
 import { moves } from '../src/utils/duel-moves.js';
@@ -14,33 +14,21 @@ const offset = (a,side) => ({...a,side:a.side ^ side});
 const active = player => player.log.filter(row=>row.id!=null).length;
 const GRACE = 10000;
 
-export function allowance(history, users, now) {
-    const day = arenaDateKey(now);
-    const today=history.filter(r=>r.day===day && r.valid);
-    const repeat=users.length===2 && today.some(r=>users.every(id=>r.users.includes(id)));
-    return users.map(id=>{
-        const used=today.filter(r=>r.users.includes(id) && r.entries[id].points>0).length;
-        return {used, reason:repeat?'今天已和這位好友計分':used>=2?'今日 2 場已用完':''};
-    });
-}
-
 export function settle(room, history, now) {
     const prior=history.find(r=>r.id===room.match);
     if (prior) return prior;
     const {players, state:s}=room;
     const users=players.map(p=>p.user);
-    const limits=allowance(history,users,now);
     const invalid=players.some(p=>hasTimeoutStreak(p.log))?'有玩家連續 3 題逾時，雙方不計分':
         players.some(p=>active(p)<5)?'雙方都要主動作答至少 5 題':
         s.hits.includes(0)?'雙方都要至少答對 1 題':'';
     const entries={};
     players.forEach((p,i)=>{
-        const reason=invalid || limits[i].reason;
+        const reason=invalid;
         const attempt={id:room.match,timestamp:new Date(now).toISOString(),mode:'duel',friend:true,scoringVersion:2,
-            completed:true,arenaEligible:!reason,plannedQuestions:p.log.length,totalQuestions:p.log.length,
+            completed:true,arenaEligible:false,plannedQuestions:p.log.length,totalQuestions:p.log.length,
             score:s.hp[i],rivalScore:s.hp[1-i],correctCount:s.hits[i],rivalCorrect:s.hits[1-i]};
-        const points=getArenaRoundScore(attempt);
-        entries[p.user]={points,reason,attempt:{...attempt,arenaScore:points},
+        entries[p.user]={reason,attempt,
             misses:p.log.filter(row=>!row.correct).map(row=>row.target)};
     });
     return {id:room.match,day:arenaDateKey(now),users,valid:!invalid,entries};
@@ -108,10 +96,9 @@ export function friendService(history=[],save=()=>{}) {
     }
     function snapshot(r,i,now) {
         const me=r.players[i], them=r.players[1-i];
-        const limits=allowance(history,r.players.map(p=>p.user),now);
         const base={code:r.code,phase:r.phase,reason:r.reason,match:r.match,scene:r.scene,
             rematch:!!r.rematch,
-            players:r.players.map((p,k)=>({user:p.user,hero:p.hero,style:p.style,ready:p.ready,...limits[k]})),
+            players:r.players.map(p=>({user:p.user,hero:p.hero,style:p.style,ready:p.ready})),
             side:i,seq:++r.seq};
         if(r.phase==='closed'||r.phase==='lobby') return base;
         const s=r.state,t=now-r.start;
@@ -132,8 +119,7 @@ export function friendService(history=[],save=()=>{}) {
     return function handle(body,now=Date.now()) {
         const {op,code,user,token,hero}=body;
         if(typeof user!=='string'||!Object.hasOwn(profiles,user)) throw Error('無效的試玩身分');
-        if(op==='history') return {entries:history.map(r=>r.entries[user]).filter(Boolean),
-            quota:allowance(history,[user],now)[0]};
+        if(op==='history') return {entries:history.map(r=>r.entries[user]).filter(Boolean)};
         if(typeof token!=='string'||token.length!==36) throw Error('請重新開啟試玩頁面');
         sweep(now);
         let room=rooms.get(code);

@@ -101,7 +101,7 @@ export const victoryClips = [
     'gugu', 'chupi', 'tung', 'mouse', 'fish', 'maodie', 'huh', 'oiia', 'milk',
     'owl', 'fox', 'rabbit', 'bear', 'dragon', 'capybara', 'marmot', 'goat', 'beat',
     'duck', 'toast', 'puffer', 'wizard', 'shrimp',
-    'otter', 'saver', 'rice', 'snail', 'crab', 'charge'
+    'otter', 'saver', 'rice', 'snail', 'crab', 'charge', 'starwing'
 ];
 const victoryBuffers = new Map();
 const musicLevel = () => isMuted ? 0 : currentVolume * (victory?.source ? .22 : 1);
@@ -398,6 +398,28 @@ export function playReelPhase(stops, brakeMs) {
 export const playSound = (type) => {
     if ((type === 'paired' || type === 'countdown') && (isMuted || !currentVolume)) return;
     try {
+        if (type === 'foil') {
+            if (isMuted || !currentVolume) return;
+            resumeBgmAudioContext();
+            const ctx=bgmAudioContext;
+            if (!ctx || !bgmGainNode || ctx.state!=='running') return;
+            // A short, irregular train of noise bursts as the crimp separates.
+            const buffer=ctx.createBuffer(1,Math.ceil(.32*ctx.sampleRate),ctx.sampleRate);
+            const samples=buffer.getChannelData(0);
+            let previous=0;
+            for(let i=0;i<samples.length;i++) {
+                const t=i/samples.length;
+                const noise=Math.random()-.5;
+                const grain=Math.abs(Math.sin(t*(34+18*t)));
+                samples[i]=(noise-previous)*.36*grain*grain*Math.sin(Math.PI*t);
+                previous=noise;
+            }
+            const tear=ctx.createBufferSource();
+            tear.buffer=buffer;
+            tear.connect(bgmGainNode);
+            tear.start();
+            return;
+        }
         if (type === 'opponentTick' || type === 'opponentSelected') {
             if (isMuted || !currentVolume) return;
             resumeBgmAudioContext();

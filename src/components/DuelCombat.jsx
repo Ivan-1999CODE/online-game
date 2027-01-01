@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Swords, Play, Pause, Shuffle, Grid3x3, Volume2 } from 'lucide-react';
 import { advance, createFight, createDeck, planBot, difficulty, move, ROUND, GUARD, LIMIT } from '../utils/duel-combat.js';
 import { moves, phase, technique } from '../utils/duel-moves.js';
-import { rosterSize } from '../utils/duel-season.js';
+import { rosterIds } from '../utils/duel-season.js';
 import { arenaNow } from '../utils/arena-session-service.js';
 import { playMusic, playCombatSound, playSound, prepareVictory, playVictory, stopVictory } from '../utils/audio.js';
 import { pickDuelScene } from '../utils/duel-scenes.js';
@@ -233,7 +233,7 @@ function CombatView({ids,scene,state,now,reduced,paused,setPaused,choose,questio
 }
 
 function randomOpponent(roster,id,previous) {
-    const choices=roster.map((_,i)=>i).filter(i=>i!==id && i!==previous);
+    const choices=roster.filter(i=>i!==id && i!==previous);
     return choices[Math.floor(Math.random()*choices.length)];
 }
 
@@ -250,7 +250,7 @@ export default function DuelCombat({ hero, info, scene, back, onSaved, records, 
     const [game,setGame] = useState(()=>pendingFight(combatKey));
     const [mastery,setMastery] = useState(null);
     const [id,setId] = useState(game?.ids[0] ?? hero);
-    const roster = moves.slice(0,rosterSize(arenaNow(),owned));
+    const roster = rosterIds(arenaNow(),owned);
     const [opponent,setOpponent] = useState(()=>game?.ids[1] ?? randomOpponent(roster,hero));
     const [stage,setStage] = useState(scene);
     const [levelId,setLevelId] = useState(()=>difficulty.find(d=>d.id===game?.difficulty)?.id ?? 'standard');
@@ -272,7 +272,7 @@ export default function DuelCombat({ hero, info, scene, back, onSaved, records, 
     useLayoutEffect(()=>{area.current.closest('.duel').scrollTop=0;},[page]);
     useEffect(()=>{if(page!=='friends') playMusic(page==='play'?'duel':'arena');},[page]);
     const select = i => {
-        const next=(i+roster.length)%roster.length;
+        const next=roster[(i+roster.length)%roster.length];
         if (next===opponent) setOpponent(id);
         setId(next);
         choose();
@@ -334,9 +334,9 @@ export default function DuelCombat({ hero, info, scene, back, onSaved, records, 
         </Results>:
         page==='roster'?<>
             <header><button onClick={choose}><ChevronLeft size={17}/>返回</button>選擇出戰角色<span>{roster.length} 隻</span></header>
-            <div className="combat-roster">{roster.map((m,i)=>
-                <button key={i} aria-pressed={id===i} onClick={()=>select(i)}>
-                    <Hero id={i} palette={heroPalette(wallet,i)} size={52} width={62}/><span>{m.name}</span>
+            <div className="combat-roster">{roster.map((i,position)=>
+                <button key={i} aria-pressed={id===i} onClick={()=>select(position)}>
+                    <Hero id={i} palette={heroPalette(wallet,i)} size={52} width={62}/><span>{moves[i].name}</span>
                 </button>)}</div>
         </>:<>
             <header><button onClick={back}><ChevronLeft size={18}/>競技場</button>
@@ -345,9 +345,9 @@ export default function DuelCombat({ hero, info, scene, back, onSaved, records, 
                 demo={demo.tier} speed={slow ? .4 : 1}/>
             <div className="duel-stack combat-setup">
                 <div className="combat-select">
-                    <button aria-label="上一隻" onClick={()=>select(id-1)}><ChevronLeft/></button>
-                    <button onClick={()=>setPage('roster')}>{spec.name}<small>{id+1} / {roster.length}　全部角色 ›</small></button>
-                    <button aria-label="下一隻" onClick={()=>select(id+1)}><ChevronRight/></button>
+                    <button aria-label="上一隻" onClick={()=>select(roster.indexOf(id)-1)}><ChevronLeft/></button>
+                    <button onClick={()=>setPage('roster')}>{spec.name}<small>{roster.indexOf(id)+1} / {roster.length}　全部角色 ›</small></button>
+                    <button aria-label="下一隻" onClick={()=>select(roster.indexOf(id)+1)}><ChevronRight/></button>
                 </div>
                 <div className="combat-speed">
                     <button className="duel-listen gold" onClick={()=>playVictory(id)}>

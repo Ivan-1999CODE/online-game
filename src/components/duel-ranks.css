@@ -97,6 +97,34 @@
 .rank-summary .duel-between { font-size:14px; margin:1px 0 6px; font-variant-numeric:tabular-nums }
 .duel .rank-summary b, .rank-row b, .rank-record b, .rank-result .duel-between > b { color:var(--accent) }
 .duel .rank-summary b { font-size:17px }
+.rank-words { display:grid; gap:1px; margin-top:6px }
+.duel .rank-words small, .duel .rank-metric small {
+    display:flex; justify-content:space-between; gap:4px; font-size:12px; font-variant-numeric:tabular-nums;
+}
+.rank-words strong, .rank-metric strong { white-space:nowrap }
+.duel .rank-record.rank-challenge { padding:12px; gap:10px }
+.rank-challenge h3 { display:flex; align-items:center; gap:8px; color:var(--accent); font-size:18px }
+.rank-challenge > div, .rank-challenge .duel-one button { width:100% }
+.rank-metric small { margin-bottom:4px }
+.rank-metric.met { --accent:var(--mint) }
+.duel .rank-metric.met small { color:var(--mint) }
+.duel .rank-practice button { text-align:left; padding:12px 14px }
+.duel .rank-practice .primary small { color:white }
+.duel .rank-practice button > span { display:flex; justify-content:space-between; align-items:center; gap:5px }
+.duel button.rank-learn-link { font-size:13px; padding:6px 8px; gap:6px }
+.duel .rank-learn-link .gold { text-align:left; text-wrap:balance }
+.duel .rank-learn-link span:last-child { white-space:nowrap }
+.duel .rank-practice p { text-align:left }
+@container (max-height:530px) {
+    .duel .duel-stage:has(.duel-steps) { padding-top:0; gap:0 }
+    .duel .duel-stage .duel-steps { height:9px; margin-bottom:9px }
+    .duel .duel-stack:has(.rank-summary) { padding-block:5px; gap:6px }
+    .duel button.rank-summary { padding-block:4px }
+    .duel .rank-words { margin-top:3px }
+    .duel .rank-learn-link + .rank-actions button small:first-child { display:none }
+    .duel .rank-learn-link + .rank-actions button { padding-block:3px }
+    .duel .rank-up.major .rank-emblem { zoom:.79 }
+}
 .rank-summary .rank-art, .rank-record .rank-art { filter:drop-shadow(0 3px 4px #120720) }
 .rank-track { display:block; height:7px; width:100%; border-radius:6px; background:#5c456c; overflow:hidden; box-shadow:inset 0 2px #23112f77 }
 .rank-track span { display:block; height:100%; background:var(--accent); border-radius:inherit; box-shadow:inset 0 2px #fff6 }

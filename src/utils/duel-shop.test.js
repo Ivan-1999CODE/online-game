@@ -68,7 +68,7 @@ test('Taipei midnight uses each answer time, normalises spellings and counts eac
     assert.equal(advance(next,[{word:'family'}],at+day*4),next);
     assert.deepEqual(advance(next,[{word:'book'}],at-day).learned,['family','book']);
 });
-test('replaying a set of known words cannot unlock new goals, tracking stops after the last goal',()=>{
+test('replaying known words cannot unlock new goals, lifetime tracking continues after 60',()=>{
     const same = answers.slice(0,5);
     const one = advance(null,same);
     assert.equal(advance(one,same),one);
@@ -76,8 +76,11 @@ test('replaying a set of known words cannot unlock new goals, tracking stops aft
     assert.equal(advance(two,same,at+day*3),two);
     assert.equal(studyStatus(two,wallet(),at).goals.filter(g=>g.ready).length,1);
     const all = advance(advance(two,[...answers,{word:'extra'}]),answers,at+day);
-    assert.deepEqual(all,study);
-    assert.deepEqual(studyUpdate(all,[{word:'other'}],at+day*2),{});
+    assert.deepEqual(all.learned,study.learned);
+    assert.deepEqual(all.waiting,{'2026-12-22':['extra']});
+    const more = advance(all,[{word:'extra'},{word:'other'}],at+day*2);
+    assert.equal(more.learned.length,61);
+    assert.equal(studyStatus(more,wallet(),at).goals.length,4);
 });
 test('solo skips phrases, wrong, missing and timeout answers, and shares progress with ranked and casual matches',()=>{
     const log = {targetId:'a',targetCategory:'1. 單字',targetWord:'Word0',targetChinese:'字',selectedAnswer:'字',isCorrect:true};

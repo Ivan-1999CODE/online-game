@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight, Trophy } from 'lucide-react';
-import { ranks, rankAt, standings, careerStats, shieldCount, settleRank, seasonStats } from '../utils/duel-ranks.js';
+import { ranks, rankAt, peakRank, standings, careerStats, shieldCount, settleRank, seasonStats } from '../utils/duel-ranks.js';
 import { db } from '../config/firebase';
 import { loadStandings } from '../utils/duel-service.js';
 
@@ -23,15 +23,23 @@ const fmt = n => n.toLocaleString('en-US');
 const signed = n => (n > 0 ? '+' : '') + n;
 const reward = rank => rank.bonus || (rank.coins ? rank.coins + ' 金幣' : rank.tickets + ' 張抽獎券');
 
-function Progress({ score, before = score }) {
-    const rank = rankAt(score);
+function Progress({ score, before = score, pending }) {
+    const rank = rankAt(score,pending);
     const percent = rank.next ? (score - rank.min) / (rank.next - rank.min) * 100 : 100;
     const initial = rank.next ? Math.max(0, Math.min(100, (before - rank.min) / (rank.next - rank.min) * 100)) : 100;
     return <span className="rank-track"><span style={{ width: percent + '%', '--before':initial + '%' }}/></span>;
 }
 
-export function RankSummary({ season, stats, open }) {
-    const rank = rankAt(stats.score);
+function nextStep(stats, rank) {
+    if (stats.pending) return '積分已達標，完成學習就能晉級';
+    if (!rank.next) return '已達最高段位';
+    const next = rankAt(rank.next);
+    return '再 ' + fmt(rank.next-stats.score) + ' 分' + (next.index===rank.index ? '升到 ' : '達到 ') + next.label
+        + (next.index===rank.index ? '' : ' 積分門檻');
+}
+
+export function RankSummary({ season, stats, goal, open }) {
+    const rank = rankAt(stats.score,stats.pending);
     return <button className="rank-summary" style={{ '--accent':rank.color }} onClick={() => open('ranks')}>
         <RankArt index={rank.index} size={53}/>
         <span>
@@ -39,14 +47,39 @@ export function RankSummary({ season, stats, open }) {
             <span className="duel-between"><b>{rank.label}</b>
                 <span>{fmt(stats.score)} {rank.next ? '/ ' + fmt(rank.next) : '分'}</span>
             </span>
-            <Progress score={stats.score}/>
+            <Progress score={stats.score} pending={stats.pending}/>
+            {goal && <span className="rank-words">
+                <small><span>{goal.target.name} · 累積單字</span><strong className={goal.missing?'':'mint'}>{goal.words} / {goal.target.words}</strong></small>
+                <small><span>跨日答對</span><strong className={goal.due?'':'mint'}>{goal.target.review ? goal.review+' / '+goal.target.review : '無門檻'}</strong></small>
+            </span>}
             {stats.shields > 0 && <Shields count={stats.shields}/>}
         </span>
         <ChevronRight size={18}/>
     </button>;
 }
 
-const gainLabels = { win:'勝利', draw:'平手', correct:'答對獎勵', perfect:'全對獎勵', streak:'連勝獎勵' };
+export function RankChallenge({goal, score, open, play}) {
+    if (!goal) return null;
+    const {target,words,review,missing,due,pending} = goal;
+    const needs = [missing && missing+' 個新單字',due && due+' 個跨日單字'].filter(Boolean);
+    return <div className="rank-record rank-challenge" style={{'--accent':target.color}}>
+        <h3><RankArt index={ranks.indexOf(target)} size={34}/>{target.name}晉級挑戰</h3>
+        {[['排位積分',score,target.starts[0]],['答對不同單字',words,target.words],['跨日答對',review,target.review]]
+            .filter(([, ,total])=>total).map(([label,count,total])=>
+                <div key={label} className={'rank-metric'+(count>=total?' met':'')}>
+                    <small><span>{count>=total?'✓ ':''}{label}</span><strong>{fmt(count)} / {fmt(total)}</strong></small>
+                    <span className="rank-track"><span style={{width:Math.min(100,count/total*100)+'%'}}/></span>
+                </div>)}
+        <span className={needs.length?'gold':'mint'}>{needs.length?'還差 '+needs.join('、'):'學習已達標，繼續累積排位積分！'}</span>
+        {pending && <small>晉級前不加分也不扣分，金幣與精通照常累積。完成學習就會自動晉級。</small>}
+        {needs.length>0 && <div className={play?'duel-two':'duel-one'}>
+            <button className="primary" onClick={()=>open('practice')}>前往學習</button>
+            {play && <button onClick={play}>繼續對戰</button>}
+        </div>}
+    </div>;
+}
+
+const gainLabels = { win:'勝利', draw:'平手', correct:'答對獎勵', perfect:'全對獎勵', streak:'連勝獎勵', limit:'本場計入（已達門檻）' };
 const revealStep = 420;
 export function rankRevealDelay(ranking) {
     const count = ranking?.gains?.length;
@@ -55,7 +88,7 @@ export function rankRevealDelay(ranking) {
 
 export function RankResult({ ranking, animate = false }) {
     if (!ranking) return null;
-    const rank = rankAt(ranking.score);
+    const rank = rankAt(ranking.score,ranking.pending);
     const gains = ranking.gains ?? []; // Older receipts have only the final delta.
     const reveal = animate && gains.length > 0;
     return <div className={'rank-result' + (reveal ? ' revealing' : '')}
@@ -75,7 +108,8 @@ export function RankResult({ ranking, animate = false }) {
                 <span>排位 <b className={ranking.delta < 0 ? 'rose' : 'mint'}>{signed(ranking.delta)}</b></span>
                 <b>{rank.label} · {fmt(ranking.score)} 分</b>
             </div>}
-            <Progress score={ranking.score} before={ranking.before}/>
+            <Progress score={ranking.score} before={ranking.before} pending={ranking.pending}/>
+            {ranking.pending && <small className="gold">本場結算 · 已達晉級積分門檻</small>}
             {ranking.blocked && <small className="mint">護盾生效 · 本場不扣分</small>}
             {!!(ranking.shields || ranking.shieldBefore) && <Shields count={ranking.shields}
                 spent={animate && ranking.shieldBefore > 0 && !ranking.blocked}/>}
@@ -126,16 +160,16 @@ function Emblem({ rank, previous = false }) {
     </div>;
 }
 
-export function RankTransition({ ranking, preview = false, done }) {
-    const old = rankAt(ranking.before);
-    const rank = rankAt(ranking.score);
+export function RankTransition({ ranking, preview = false, done, solo = false }) {
+    const old = rankAt(ranking.before,ranking.beforePending);
+    const rank = rankAt(ranking.score,ranking.pending);
     const { blocked, demoted, promoted, forfeit, newTier, shieldBefore, shields } = ranking;
     const direction = blocked ? 'guard' : demoted ? 'down' : promoted ? 'up' : 'still';
     const major = old.index !== rank.index;
     const title = blocked ? '護盾擋下扣分' : demoted ? '段位下降' : forfeit ? '中途退出' :
         promoted ? (major ? '大段位晉升' : '小階晉升') : '段位夥伴';
     return <div className={'rank-up ' + direction + (major ? ' major' : '')} style={{ '--accent':rank.color }}>
-        <small>{title}</small>
+        <small>{ranking.learning ? '學習達標，晉級成功！' : title}</small>
         <div className="rank-emblem">
             <div className="rank-rays" aria-hidden="true"/>
             {(promoted || demoted) && <Emblem rank={old} previous/>}
@@ -148,7 +182,8 @@ export function RankTransition({ ranking, preview = false, done }) {
         <h1>{blocked ? '落敗不扣分' : rank.hero}</h1>
         <p>{promoted || demoted ? old.label + ' → ' + rank.label : rank.label}
             {blocked ? <span className="mint">　保住 {-old.loss} 分</span> :
-                !preview && <span className={ranking.delta < 0 ? 'rose' : 'mint'}>　{signed(ranking.delta)}</span>}</p>
+                !preview && !ranking.learning && <span className={ranking.delta < 0 ? 'rose' : 'mint'}>　{signed(ranking.delta)}</span>}</p>
+        {ranking.learning && <small className="mint">{fmt(rank.min)} 分 · 單字 {rank.words} 個{rank.review>0?' · 跨日 '+rank.review+' 個':''} 達標</small>}
         {preview && !demoted && !blocked && <small>{rank.starts.map(fmt).join(' ／ ')} 分 · 落敗 {signed(rank.loss)} 分</small>}
         {(newTier || (preview && !demoted && !blocked)) && <small>{preview ? '段位獎勵' : '本季首次晉升'} · {rank.coins && ranking.zeroCorrect
             ? '本場未答對，不發升階金幣' : rank.tickets && ranking.poolComplete
@@ -159,7 +194,7 @@ export function RankTransition({ ranking, preview = false, done }) {
             <Shields count={shields} spent={shieldBefore > 0}/>
             {newTier && <small>接下來 3 場排位，完賽落敗不扣分</small>}
         </div>}
-        {!preview && <button autoFocus className="primary" onClick={done}>{forfeit ? '回競技場' : '看答題回顧 ›'}</button>}
+        {!preview && <button autoFocus className="primary" onClick={done}>{forfeit || solo ? '回競技場' : '看答題回顧 ›'}</button>}
     </div>;
 }
 
@@ -176,7 +211,7 @@ function Preview({ rank, close }) {
     const before = mode === 'up' ? Math.max(0,threshold - 1) : threshold;
     const ranking = threshold === 0 ? {before:0,score:0} : settleRank({
         ...seasonStats({},{}), score:before, peak:before, shields:mode === 'guard' ? shieldCount : 0
-    }, {arenaScore:mode === 'up' ? 300 : 100, correctCount:8}).change;
+    }, {arenaScore:mode === 'up' ? 300 : 100, correctCount:8},rank).change;
     return <dialog className="draw-dialog rank-preview" aria-label="段位預覽" ref={modal}
         onCancel={e => { e.preventDefault(); close(); }}>
         {rank.loss < 0 && <div className="preview-choices" aria-label="選擇動畫">
@@ -222,17 +257,17 @@ export function RankBoard({ season, stats, uid, open, data }) {
     const rows = standings(entries || [],uid,stats);
     const mine = rows.find(r=>r.mine);
     const ahead = rows.findLast(r=>r.score > stats.score);
-    const rank = rankAt(stats.score);
+    const rank = rankAt(stats.score,stats.pending);
     return <div className="duel-stack rank-board">
         <h2>學期排位榜</h2>
         <small>{season.title} · 只比較排位賽積分 · 同分並列</small>
         {season.key && <div className="rank-record rank-target" style={{'--accent':rank.color}}>
             <div><RankArt index={rank.index} size={52}/>
                 <div><b>{rank.label} · {fmt(stats.score)} 分</b>
-                    <small>{rank.next ? '再 ' + fmt(rank.next - stats.score) + ' 分升到 ' + rankAt(rank.next).label : '已達最高段位'}</small>
+                    <small>{nextStep(stats,rank)}</small>
                 </div>
             </div>
-            <Progress score={stats.score}/>
+            <Progress score={stats.score} pending={stats.pending}/>
             {entries === null ? '正在讀取排名…' : entries === false ? '暫時無法讀取排名，請稍後再進入' :
                 !mine ? '完成首場排位賽，加入本季排名' : <>
                     <p>第 {mine.place} 名 / 共 {rows.length} 人</p>
@@ -244,7 +279,7 @@ export function RankBoard({ season, stats, uid, open, data }) {
         <CareerTable data={data}/>
         {entries && rows.length > 0 && <h3 className="gold">本季名次</h3>}
         {entries && rows.map((row,i) => {
-            const tier = rankAt(row.score);
+            const tier = rankAt(row.score,row.pending);
             return <div className="rank-line" key={i} aria-current={row.mine || undefined} style={{'--accent':tier.color}}>
                 <span>#{row.place}</span><RankArt index={tier.index} size={37}/>
                 <span>{row.name}<small>{tier.label}</small></span>
@@ -255,27 +290,30 @@ export function RankBoard({ season, stats, uid, open, data }) {
     </div>;
 }
 
-export function RankBook({ season, stats, seasons = {}, open }) {
+export function RankBook({ season, stats, seasons = {}, open, goal }) {
     const [preview, setPreview] = useState(null);
-    const current = rankAt(stats.score);
+    const current = rankAt(stats.score,stats.pending);
     const games = stats.wins + stats.draws + stats.losses - (stats.forfeits || 0);
     const records = Object.keys(seasons).sort().reverse().filter(key => key !== season.key);
-    const best = Math.max(stats.peak,...records.map(key => seasons[key].peak));
+    const best = [stats,...records.map(key=>seasons[key])].sort((a,b)=>b.peak-a.peak || peakRank(b).index-peakRank(a).index)[0];
     return <div className="duel-stack rank-book">
         <h2>{season.title} · 對戰段位</h2>
         <div className="rank-record" style={{ '--accent': current.color }}>
             <RankArt index={current.index} size={76}/>
             <b>{current.label}　{fmt(stats.score)} 分</b>
-            <Progress score={stats.score}/>
-            <small>{current.next ? '再 ' + fmt(current.next - stats.score) + ' 分升到 ' + rankAt(current.next).label : '已達最高段位'}</small>
+            <Progress score={stats.score} pending={stats.pending}/>
+            <small>{nextStep(stats,current)}</small>
             <span>{stats.wins} 勝　{stats.draws} 平　{stats.losses} 敗</span>
             {stats.shields > 0 && <Shields count={stats.shields}/>}
             {!!stats.forfeits && <small>含中離 {stats.forfeits} 場 · 正確率只算完賽</small>}
             <small>正確率 {games ? Math.round(stats.correct * 10 / games) + '%' : '—'} · 最高 {stats.best} 連勝 · 目前 {stats.streak} 連勝</small>
         </div>
+        <RankChallenge goal={goal} score={stats.score} open={open}/>
         <details className="duel-list draw-goals">
             <summary>怎麼升階？</summary>
-            <p>達標就升階。贏 <b className="mint">+20</b>，平手 <b className="mint">+10</b>。</p>
+            <p>小階看積分，升大段位還要達到單字與跨日目標。贏 <b className="mint">+20</b>，平手 <b className="mint">+10</b>。</p>
+            <p>相同拼法只算一個單字，在台灣不同日期都答對就算跨日一次。學習紀錄跨季保留。</p>
+            <p>積分先達標時，超過的分數不保留。晉級前暫停加扣分，完成單人挑戰或對戰補齊資格就會晉級。</p>
             <p>勝或平手，答對每題 +1，全對再 +5。<br/>連勝第 3 場起，每勝再 +3。</p>
             <p>輸了或中離，銀牌以下 0 分。<br/>金牌起扣分，低於門檻就降階。</p>
         </details>
@@ -288,7 +326,7 @@ export function RankBook({ season, stats, seasons = {}, open }) {
         <details className="duel-list draw-goals">
             <summary>怎麼配對？</summary>
             <p><b className="gold">排位賽</b>　依段位配對，段位越高，對手越強。</p>
-            <p><b className="mint">休閒賽</b>　依近期答對率配對，場次不足時參考平時練習。</p>
+            <p><b className="mint">休閒賽</b>　依近期答對率配對，解鎖後不限單字量。不計排位分，可累積晉級所需的單字。</p>
         </details>
         <h2>段位夥伴</h2>
         <small>點角色預覽升階 · 金牌起可看降階和護盾動畫</small>
@@ -296,6 +334,7 @@ export function RankBook({ season, stats, seasons = {}, open }) {
             aria-current={i === current.index ? 'step' : undefined} onClick={() => setPreview(rank)}>
             <RankArt index={i} size={55}/>
             <span><b>{rank.name} · {rank.hero}</b><small>{fmt(rank.starts[0])} 分起 · 落敗 {signed(rank.loss)}</small>
+                <small>單字 {rank.words} 個{rank.review ? ' · 跨日 '+rank.review+' 個':''}</small>
                 <small>{reward(rank)}</small></span>
             <ChevronRight size={16}/>
         </button>)}
@@ -303,11 +342,11 @@ export function RankBook({ season, stats, seasons = {}, open }) {
         <button onClick={() => open('album')}>前往角色圖鑑</button>
         <h2>賽季榮譽殿堂</h2>
         <small>每年 2 月、9 月從木牌 III 重新開始，保留角色和最高紀錄。7、8 月休賽。</small>
-        <p className="gold"><Trophy size={17}/> 歷史最高 · {rankAt(best).label}　{fmt(best)} 分</p>
+        <p className="gold"><Trophy size={17}/> 歷史最高 · {peakRank(best).label}　{fmt(best.peak)} 分</p>
         {!records.length && <small>賽季結束後，這裡會留下你的戰績。</small>}
         {records.map(key => {
             const s = seasons[key];
-            return <div key={key} className="duel-list"><p className="gold">{s.title} · {rankAt(s.peak).label}</p>
+            return <div key={key} className="duel-list"><p className="gold">{s.title} · {peakRank(s).label}</p>
                 <small>最高 {fmt(s.peak)} 分 · {s.wins} 勝 {s.draws} 平 {s.losses} 敗 · 最高 {s.best} 連勝</small></div>;
         })}
         <button onClick={() => open('lobby')}>回競技場</button>

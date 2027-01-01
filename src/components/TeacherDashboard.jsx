@@ -40,7 +40,7 @@ const RANK_COLORS = {
 const RANK_WEIGHTS = { S: 5, A: 4, B: 3, C: 2, D: 1, E: 0, '?': 0 };
 
 const STUDENT_TABS = [
-    { id: 'weekly', label: '本週挑戰', icon: Trophy },
+    { id: 'weekly', label: '本週學習', icon: Trophy },
     { id: 'scores', label: '章節得分', icon: BarChart3 },
     { id: 'history', label: '歷史紀錄', icon: History }
 ];
@@ -547,13 +547,11 @@ const TeacherDashboard = ({ onClose }) => {
                     >
                         {isDuelWeek(Date.now()) && <details className="mb-2 bg-white text-slate-800 text-sm rounded-xl p-3">
                             <summary className="cursor-pointer font-bold text-indigo-800">即時對戰試玩 · 本週與前 4 週</summary>
-                            <p className="text-xs mt-2">回訪指同週至少 2 天完賽。隔日只計前一天對戰錯字的第一次重答。升階依已結算人數，未達條件可重複。</p>
+                            <p className="text-xs mt-2">回訪指同週至少 2 天完賽。隔日只計前一天對戰錯字的第一次重答。</p>
                             {trialReport(students, Date.now()).map((row, i) => <div className="border-t mt-2 pt-2" key={row.start}>
                                 <b>{arenaDateKey(row.start)} 起 {i === 0 && '· 進行中'}</b>
                                 <p>回訪 {row.returned} / {row.players} 人 · 隔日答對 {row.correct} / {row.tried} 題
                                     {row.tried > 0 && '（' + Math.round(row.correct / row.tried * 100) + '%）'}</p>
-                                {i > 0 && <><p>升階 {row.promoted} / {row.settled} 人</p>
-                                    <p>分數不足 {row.score} · 天數不足 {row.days} · 名次未達 {row.rank}</p></>}
                             </div>)}
                         </details>}
                         <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">

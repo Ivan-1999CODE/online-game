@@ -1,4 +1,5 @@
 node_modules
+.trivia-local/
 dist
 .env
 .DS_Store

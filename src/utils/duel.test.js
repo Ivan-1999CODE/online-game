@@ -68,6 +68,16 @@ function timedGame(log, id = 'timed') {
     })};
 }
 
+test('rotation keeps five full games including mistakes and timeouts', () => {
+    let data = {};
+    for (let i=0;i<6;i++) {
+        const game = timedGame('yn-yyyynyy','rotation'+i);
+        data = scoreMatch(game,data,match.at).updates;
+        assert.equal(data.duelRecentGames.length,Math.min(i+1,5));
+        assert.deepEqual(data.duelRecentGames[0].words,game.rows.map(r=>r.target.word.toLowerCase()));
+    }
+});
+
 test('idle games preserve first bonus, match tickets, unlocks, weekly slots and learning history', () => {
     for (const games of [4,14,29,44,99]) {
         const before = wallet({ games, coins:73, tickets:2, corrections:29, correct:149 });
@@ -101,7 +111,7 @@ test('0/10 excludes both draws and losses without using a bonus, weekly slot or 
             assert.equal(recap.resultScore,loss?100:200);
             assert.equal(recap.coins,0);
             assert.equal(recap.coinDetail,null);
-            assert.equal(recap.added,0);
+            assert.equal(recap.added,undefined);
             assert.equal(recap.arenaScore,0);
             assert.equal(updates.duelWallet.day,undefined);
             assert.equal(updates.duelWallet.games,1);
@@ -113,7 +123,7 @@ test('0/10 excludes both draws and losses without using a bonus, weekly slot or 
             assert.equal(stats([saved]).duel.count,0);
             const next = scoreMatch(timedGame('ynnnnnnnnn','next'),updates,match.at);
             assert.equal(next.recap.coins,25);
-            assert.equal(next.recap.added,300);
+            assert.equal(next.recap.added,undefined);
             assert.equal(next.recap.coinDetail.first,10);
             assert.equal(next.recap.mastery.count,0);
         }
@@ -123,7 +133,8 @@ test('0/10 excludes both draws and losses without using a bonus, weekly slot or 
 test('a ranked 0/10 preserves real outcomes but cannot pay promotion coins or change a previous payout', () => {
     const season = semester(match.at);
     const previous = scoreMatch(timedGame('yyyyynnnnn','good'),{},match.at).updates;
-    const data = {...previous,duelSeasons:{[season.key]:{...seasonStats({},season),score:290,peak:290}}};
+    const data = {...previous,duelStudy:{learned:words.slice(0,20).map(w=>w.word)},
+        duelSeasons:{[season.key]:{...seasonStats({},season),score:290,peak:290}}};
     const ranked = {...timedGame('nnnnnnnnnn'),seasonKey:season.key};
     const draw = scoreMatch(ranked,data,match.at);
     assert.equal(draw.recap.ranking.newTier,true);
@@ -131,13 +142,13 @@ test('a ranked 0/10 preserves real outcomes but cannot pay promotion coins or ch
     assert.equal(draw.recap.coins,0);
     assert.equal(draw.updates.duelWallet.coins,previous.duelWallet.coins);
     assert.deepEqual(draw.updates.duelWallet.day,previous.duelWallet.day);
-    assert.equal(draw.recap.added,0);
-    assert.equal(draw.recap.total,300);
+    assert.equal(draw.recap.added,undefined);
+    assert.equal(draw.recap.total,undefined);
     ranked.rows[0].rival=ranked.rows[0].target.id;
     const loss = scoreMatch(ranked,data,match.at);
     assert.equal(loss.updates.duelSeasons[season.key].losses,1);
     assert.equal(loss.recap.coins,0);
-    assert.equal(loss.recap.added,0);
+    assert.equal(loss.recap.added,undefined);
 });
 
 test('receipts distinguish four-hit wins, five-hit losses, bonuses and capped daily payouts', () => {
@@ -155,6 +166,7 @@ test('receipts distinguish four-hit wins, five-hit losses, bonuses and capped da
     for (const earned of [96,100]) {
         const seasonKey=semester(match.at).key;
         const capped=scoreMatch({...perfect,seasonKey},{duelWallet:{...w,day:{...w.day,earned}},
+            duelStudy:{learned:words.slice(0,20).map(w=>w.word)},
             duelSeasons:{[seasonKey]:{...blank,score:299,peak:299}}},match.at).recap;
         assert.equal(capped.coinDetail.capped,true);
         assert.equal(capped.coinDetail.first,0);
@@ -191,11 +203,13 @@ test('actual wrong selections enter pool but first timeouts do not, only complet
     assert.deepEqual(soloPractice({}, { ...result, quizMode: 'listening' }).soloSamples, []);
 });
 
-test('2 pending, 5 recent, 3 older, all options are distinct and owned', () => {
+test('2 mistakes, 3 recent, 3 due and 2 older, all options are distinct and owned', () => {
     const practice = Object.fromEntries(words.map((w, i) => ['main:' + w.id, { at: start + i, correct: start + i, wrong: i < 2 ? start + 90 : 0 }]));
-    const qs = buildDuelQuestions(pool(42, { duelPractice: practice }).pool, rng());
+    const review = new Set(['word11','word12','word13']);
+    const qs = buildDuelQuestions(pool(42, { duelPractice: practice }).pool, rng(),{review});
     assert.equal(new Set(qs.map(q => q.target.id)).size, 10);
-    assert.equal(qs.filter(q => Number(q.target.id.slice(2)) >= 22).length, 5);
+    assert.equal(qs.filter(q => Number(q.target.id.slice(2)) >= 22).length, 3);
+    assert.equal(qs.filter(q => review.has(q.target.word)).length, 3);
     assert.equal(qs.filter(q => ['id0', 'id1'].includes(q.target.id)).length, 2);
     for (const q of qs) {
         assert.equal(q.options.length, 4);
@@ -247,18 +261,18 @@ test('daily and weekly limits are independent, 700 + 700 runs keep seven days', 
     assert.equal(getArenaRoundScore({ ...attempt(0,0), totalQuestions: 9 }), 0);
 });
 
-test('sixth win replaces a loss, full week of wins keeps rewards and zero added points', () => {
+test('a full week never limits match rewards and has no league totals', () => {
     const previous = [10,10,8,7,7].map((n,i) => attempt(i,0,n));
     const data = { arenaHistory: Object.fromEntries(previous.map(a => [a.id,a])) };
     assert.equal(stats(previous).score, 1000);
     const win = { ...match, rows: match.rows.map(r => ({ ...r, rival: r.options.find(o => o.id !== r.target.id).id })) };
-    assert.equal(scoreMatch(win, data, start + 20).recap.added, 200);
+    assert.equal(scoreMatch(win, data, start + 20).recap.added, undefined);
     const full = rounds(5, 5).filter(a => a.mode === 'duel');
     const outcome = scoreMatch(win, { arenaHistory: full, duelWallet: { games: 25, wins: 25 } }, start + 99);
-    assert.equal(outcome.recap.added, 0);
+    assert.equal(outcome.recap.added, undefined);
     assert.deepEqual(outcome.updates.heroMastery,{0:{count:1}});
     assert.equal(outcome.updates.duelWallet.wins, 26);
-    assert.equal(outcome.recap.total, 7500);
+    assert.equal(outcome.recap.total, undefined);
 });
 
 test('legacy wallet starts each fighter at zero, keeps appearance and counts across Taipei seasons', () => {
@@ -281,9 +295,9 @@ test('legacy wallet starts each fighter at zero, keeps appearance and counts acr
     assert.deepEqual(frog.updates.heroMastery,{0:{...styles,count:201},1:{count:1},6:{count:4}});
 });
 
-test('closed, incomplete, duplicate and archived matches cannot credit the player', () => {
-    assert.equal(scoreMatch(match, {}, start + week), null);
-    assert.equal(scoreMatch(match, { weeklyArenaResults: { [start]: {} } }, start + 2), null);
+test('old weekly settlements no longer block matches, invalid or duplicate receipts still fail', () => {
+    assert.ok(scoreMatch(match, {}, start + week));
+    assert.ok(scoreMatch(match, { weeklyArenaResults: { [start]: {} } }, start + 2));
     assert.throws(() => scoreMatch({ ...match, rows: match.rows.slice(1) }, {}, start + 2));
     const first = scoreMatch(match, {}, start + 2);
     assert.throws(() => scoreMatch(match, first.updates, start + 2));
@@ -449,7 +463,7 @@ test('legacy progress, correct reviews, daily streaks and study-only heroes', ()
     assert.equal(equip.duelWallet.hero,22);
 });
 
-test('four complete weeks plus current week, first next-day answers only, distinct promotion blockers', () => {
+test('four complete weeks plus current week, first next-day answers only, no promotion metrics', () => {
     const wrong = [{ word: 'word', correct: false }, { word: 'other', correct: false }];
     const state = trialAnswers({}, start, wrong, true);
     const answers = trialAnswers(state, start + day, [
@@ -460,8 +474,7 @@ test('four complete weeks plus current week, first next-day answers only, distin
             score: 7900, activeDays: 2, rank: 3 } } };
     const report = trialReport([data],start + week * 4);
     assert.equal(report.length,5);
-    assert.deepEqual(report.at(-1),{ start, players: 1, returned: 1, tried: 2, correct: 1, promoted: 0,
-        score: 1, days: 0, rank: 1, settled: 1 });
+    assert.deepEqual(report.at(-1),{ start, players: 1, returned: 1, tried: 2, correct: 1 });
 });
 
 test('both players score at lock time, misses and timeouts earn zero and a later reveal never changes scores', () => {
@@ -550,7 +563,7 @@ test('scene draws cover all backgrounds and avoid the previous preview and previ
 
 const blank = seasonStats({},semester(start));
 const ranked = (score, arenaScore, correctCount=10, extra={}) =>
-    settleRank({...blank,score,peak:score,...extra},{arenaScore,correctCount});
+    settleRank({...blank,score,peak:score,...extra},{arenaScore,correctCount},ranks.at(-1));
 
 test('rank gains reveal the exact credited amounts in order, including a fifth win', () => {
     const fifth = ranked(100,300,8,{streak:4}).change;
@@ -599,7 +612,7 @@ test('first promotion from gold through legend grants exactly three games, never
         assert.equal(settleRank(current,{arenaScore:100,correctCount:9}).change.delta,tier.loss);
         assert.equal(ranked(threshold-1,300,10,{peak:threshold}).stats.shields,0);
     }
-    assert.equal(ranked(2999,300).stats.shields,0);
+    assert.equal(ranked(2349,300).stats.shields,0);
     const victory=ranked(2500,300,10,{shields:3});
     assert.equal(victory.change.delta,35);
     assert.equal(victory.stats.shields,2);
@@ -612,16 +625,16 @@ test('first promotion from gold through legend grants exactly three games, never
 
 test('forfeit bypasses protection, finish replaces it once and casual never spends shields', () => {
     const seasonKey=semester(match.at).key;
-    const data={duelSeasons:{[seasonKey]:{...blank,score:2500,peak:2500,shields:3}}};
-    const action={eventId:match.id,seasonKey,score:2500,shields:3};
+    const data={duelSeasons:{[seasonKey]:{...blank,score:2000,peak:2000,shields:3}}};
+    const action={eventId:match.id,seasonKey,score:2000,shields:3};
     assert.equal(reserveMatch(data,{...action,shields:2},match.at),null);
     const {updates,record}=reserveMatch(data,action,match.at);
-    assert.equal(updates.duelSeasons[seasonKey].score,2494);
+    assert.equal(updates.duelSeasons[seasonKey].score,1994);
     assert.equal(updates.duelSeasons[seasonKey].shields,2);
     assert.ok(record.exitRanking.demoted);
     const played={...match,seasonKey,reserved:true,rows:match.rows.map(r=>({...r,answer:r.options.find(o=>o.id!==r.target.id).id,rival:r.target.id}))};
     const outcome=completeMatch(played,{...data,...updates},record,match.at);
-    assert.equal(outcome.updates.duelSeasons[seasonKey].score,2500);
+    assert.equal(outcome.updates.duelSeasons[seasonKey].score,2000);
     assert.equal(outcome.updates.duelSeasons[seasonKey].shields,2);
     assert.equal(outcome.recap.ranking.blocked,true);
     const casual=reserveMatch(data,{...action,seasonKey:null},match.at);
@@ -645,9 +658,9 @@ test('every division advances in order and a loss deducts the entire tier penalt
         assert.equal(ranked(points,100,9).change.delta,loss);
         assert.equal(ranked(points,100,10).change.delta,loss);
     }
-    assert.equal(rankAt(2499).label,'銀牌 I');
-    assert.equal(rankAt(2500).label,'金牌 III');
-    assert.equal(rankAt(ranked(2500,100).stats.score).label,'銀牌 I');
+    assert.equal(rankAt(1999).label,'銀牌 I');
+    assert.equal(rankAt(2000).label,'金牌 III');
+    assert.equal(rankAt(ranked(2000,100).stats.score).label,'銀牌 I');
     assert.equal(rankAt(20000).label,'傳奇');
 });
 
@@ -656,11 +669,11 @@ test('streaks, perfect answers, small promotions and repeat crossings respect se
     assert.equal(ranked(100,300,10,{streak:2}).change.delta,38);
     assert.equal(ranked(100,200,8,{streak:8}).stats.streak,0);
     assert.equal(ranked(100,200,8).change.delta,18);
-    const minor=ranked(2999,300);
+    const minor=ranked(2349,300);
     assert.ok(minor.change.promoted && !minor.change.newTier);
-    const regained=ranked(2499,300,10,{peak:2510});
+    const regained=ranked(1999,300,10,{peak:2010});
     assert.ok(regained.change.promoted && !regained.change.newTier);
-    assert.equal(regained.stats.peak,2534);
+    assert.equal(regained.stats.peak,2034);
     const w=wallet();
     ranks.forEach((_,i)=>rankRewards(w,i,true));
     assert.equal(w.coins,300);
@@ -688,22 +701,23 @@ test('Taipei semester boundaries reset ranked statistics without erasing histori
     assert.equal(seasonStats(data,at('2027-01-31')).peak,12345);
 });
 
-test('ranked and casual share weekly points but only ranked matches advance season and award once', () => {
+test('neither mode awards weekly points and only ranked matches advance season and award once', () => {
     const seasonKey = semester(match.at).key;
-    const data = {duelSeasons:{[seasonKey]:{...blank,score:2499,peak:2499}}};
+    const data = {duelStudy:{learned:Array.from({length:100},(_,i)=>'word'+i)},
+        duelSeasons:{[seasonKey]:{...blank,score:1999,peak:1999}}};
     const win = { ...match, rows: match.rows.map(r=>({...r,rival:r.options.find(o=>o.id!==r.target.id).id})) };
     const casual=scoreMatch(win,data,match.at);
     assert.equal(casual.recap.ranking,null);
     assert.ok(!casual.updates.duelSeasons);
     const result=scoreMatch({...win,seasonKey},data,match.at);
-    assert.equal(result.recap.added,casual.recap.added);
+    assert.equal([result,casual].some(r=>Object.hasOwn(r.recap,"added")),false);
     assert.equal(result.recap.ranking.delta,35);
     assert.equal(result.recap.tickets,2);
     assert.ok(result.recap.unlocked.includes(firstRank+4));
-    assert.equal(result.updates.duelSeasons[seasonKey].score,2534);
-    assert.equal(data.duelSeasons[seasonKey].score,2499);
+    assert.equal(result.updates.duelSeasons[seasonKey].score,2034);
+    assert.equal(data.duelSeasons[seasonKey].score,1999);
     assert.throws(()=>scoreMatch({...win,seasonKey},result.updates,match.at));
-    const restored = scoreMatch({...win,seasonKey},{duelSeasons:{[seasonKey]:{...blank,score:2499,peak:2501}}}, match.at);
+    const restored = scoreMatch({...win,seasonKey},{...data,duelSeasons:{[seasonKey]:{...blank,score:1999,peak:2001}}}, match.at);
     assert.equal(restored.recap.tickets,0);
     assert.equal(scoreMatch({...win,seasonKey:'2027-02'},data,match.at).recap.ranking,null);
 });

@@ -3,6 +3,8 @@ import { semester } from './duel-ranks.js';
 
 // Append semesters in release order. Array positions are permanent save IDs.
 export const firstSeasonHero = 32;
+export const starHero = 38; // Permanent, outside the semester lineup.
+export const starName = '星羽企鵝';
 const lineups = [
     ['2026-09','盯書獺','存錢鴨','暴走飯糰'],
     ['2027-02','背書蝸牛','招財蟹','電量兔']
@@ -16,15 +18,22 @@ export const seasonHeroes = lineups.flatMap(([key,...names],batch)=>{
     const start = Date.parse(key+'-01T00:00:00+08:00');
     return names.map((name,i)=>{
         const rule = missionRules[i];
-        return {...rule,id:firstSeasonHero+batch*missionRules.length+i,key,name,start,
+        return {...rule,id:firstSeasonHero+batch*missionRules.length+i+Number(batch>=2),key,name,start,
             opens:start+(rule.week-1)*ARENA_WEEK_MS};
     });
 });
 
 // The album previews the current batch. Borrowed fighters wait for release.
+export function rosterIds(at,owned=[],preview=false) {
+    const ids=Array.from({length:firstSeasonHero},(_,i)=>i);
+    for (const h of seasonHeroes) {
+        if (at>=(preview?h.start:h.opens) || owned.includes(h.id)) ids.push(h.id);
+    }
+    if (owned.includes(starHero)) ids.push(starHero);
+    return ids;
+}
 export function rosterSize(at,owned=[],preview=false) {
-    const available = seasonHeroes.filter(h=>at>=(preview?h.start:h.opens)).length;
-    return Math.max(firstSeasonHero+available,...owned.map(id=>id+1));
+    return rosterIds(at,owned,preview).length;
 }
 
 export function seasonStatus(w,at) {

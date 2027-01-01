@@ -7,13 +7,27 @@ export const studyGoals = [
     { words:5, coins:10 }, { words:15, coins:20 },
     { words:30, coins:30 }, { words:60, coins:50 }
 ];
-const finalGoal = studyGoals.at(-1).words;
+
+// The four milestones only limit coins. Lifetime rank progress uses distinct
+// spellings, including verified legacy answers without a trustworthy date.
+export function studyWords(study) {
+    return new Set([...(study?.learned || []), ...(study?.undated || []),
+        ...Object.values(study?.waiting || {}).flat()]);
+}
+
+export function studyProgress(study) {
+    return {words:studyWords(study).size, review:study?.learned?.length || 0};
+}
+
+export function reviewWords(study, at) {
+    const today = arenaDateKey(at);
+    return new Set(Object.entries(study?.waiting || {}).filter(([date])=>date < today).flatMap(([,words])=>words));
+}
 
 // Only one date is needed per pending spelling. Store the words as values,
 // never as field paths. A late upload from a different day works in either order.
 export function studyUpdate(previous, answers, completedAt) {
     const learned = new Set(previous?.learned);
-    if (learned.size>=finalGoal) return {};
     const pending = new Map();
     for (const [date,words] of Object.entries(previous?.waiting || {}))
         for (const word of words) pending.set(word,date);
@@ -28,16 +42,39 @@ export function studyUpdate(previous, answers, completedAt) {
         if (pending.has(key)) {
             pending.delete(key);
             learned.add(key);
-            if (learned.size===finalGoal) {
-                pending.clear();
-                break;
-            }
         } else pending.set(key,date);
     }
     if (!changed) return {};
     const waiting = {};
     for (const [word,date] of pending) (waiting[date] ??= []).push(word);
-    return {duelStudy:{...previous,waiting,learned:[...learned]}};
+    const duelStudy = {...previous,waiting,learned:[...learned]};
+    if (previous?.undated) duelStudy.undated = previous.undated.filter(w=>!pending.has(w) && !learned.has(w));
+    return {duelStudy};
+}
+
+// The old tracker discarded waiting words at 60. Rebuild only missing entries
+// from completed, dated attempts. Never turn legacy IDs into invented dates.
+export function recoverStudy(data, pool, now) {
+    const previous = data.duelStudy;
+    if (previous?.recovered) return previous;
+    const recorded = studyWords(previous);
+    const answers = [];
+    for (const row of Object.values(data.arenaHistory || {})) {
+        const answeredAt = Date.parse(row.timestamp);
+        if (!row.completed || row.friend || row.arenaEligible === false || !Number.isFinite(answeredAt)
+            || answeredAt>now || row.totalQuestions !== row.plannedQuestions || !Array.isArray(row.learnedWords)) continue;
+        for (const word of row.learnedWords) {
+            if (!recorded.has(normaliseEnglish(word))) answers.push({word,answeredAt});
+        }
+    }
+    const study = studyUpdate(previous,answers,now).duelStudy || previous;
+    const known = studyWords(study);
+    const undated = new Set(study?.undated);
+    for (const row of pool) {
+        const word = normaliseEnglish(row.target.word);
+        if (row.correct && !known.has(word)) undated.add(word);
+    }
+    return {...study, recovered:true, undated:[...undated]};
 }
 
 export function soloWords(result) {

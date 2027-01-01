@@ -243,6 +243,7 @@
 /* Keep the three lobby actions in reach inside the handheld frame. */
 [data-duel-screen="duel"] { height:clamp(480px, calc(100dvh - 142px), 810px); aspect-ratio:auto }
 [data-duel-screen="duel"] > .pointer-events-none { opacity:.25 }
+[data-duel-screen="rank-study"] > .pointer-events-none, [data-duel-screen="rank-quiz"] > .pointer-events-none { opacity:.25 }
 [data-duel-screen="map"] > .pointer-events-none { opacity:.55 }
 .duel-stage:has(.duel-steps) { padding-top: 12px }
 .duel-stage:has(.duel-steps) .duel-art { zoom: clamp(.65, calc(100cqh / 780px), 1.1) }

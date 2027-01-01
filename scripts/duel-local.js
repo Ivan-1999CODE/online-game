@@ -3,10 +3,11 @@ import main from '../data.json';
 import advanced from '../data_advanced.json';
 import { openDB } from 'idb';
 import { semester, seasonStats } from '../src/utils/duel-ranks.js';
+import { TRIVIA_CARDS } from '../src/constants/triviaData.js';
 import { trialPlayer } from '../src/utils/friend-profiles.js';
 import { heroes } from '../src/utils/duel-rewards.js';
 import { seasonStatus } from '../src/utils/duel-season.js';
-import { ARENA_DAY_MS, arenaDateKey } from '../src/utils/arena-scoring.js';
+import { ARENA_DAY_MS, arenaDateKey, arenaWeekRange } from '../src/utils/arena-scoring.js';
 import { normaliseEnglish } from '../src/constants/quizOptionRules.js';
 
 const books = import.meta.glob('../data_book*.json', { eager: true, import: 'default' });
@@ -22,21 +23,40 @@ const allHeroes = heroes.map((_,i)=>i);
 const featured = {mastery:1,banana:1,shield:2}[student];
 const frogStart = { frog:200, frog29:29, frog59:59, frog199:199 }[student];
 const season = semester(Date.now());
+const trialRanks = {rank:[1999,100,40],climb:[1990,85,28],gate:[2000,85,28],promote:[2000,100,39]};
+const [rankScore,wordCount,reviewCount] = trialRanks[student] || [];
+const rankWords = [...new Map(vocabulary.filter(v=>/^1/.test(v.category) && v.chinese)
+    .map(v=>[normaliseEnglish(v.word),v])).entries()].slice(0,wordCount);
+const spellings = rankWords.map(([word])=>word);
 const goals = seasonStatus({owned:[],coins:0},Date.now()).goals;
 const storage = 'english-quest-duel-v1-' + student;
 const uid = 'student-' + student;
-const demo = { uid, displayName: '本機試玩', email: 'trial@example.invalid' };
-export const auth = { currentUser: demo };
+const demo = { uid, displayName: /^album[AB]$/.test(student) ? '本機試玩 '+student.at(-1) : '本機試玩', email: 'trial@example.invalid' };
+const observers = new Set();
+export const auth = { currentUser: new URLSearchParams(location.search).has('signedout') ? null : demo };
 export const db = {}, googleProvider = {}, browserPopupRedirectResolver = {};
-export const signInWithPopup = async () => ({ user: demo });
-export const signOut = async () => { auth.currentUser = null; };
+function setTrialUser(user) {
+    auth.currentUser = user;
+    for (const notify of observers) notify(user);
+}
+export const signInWithPopup = async () => {
+    setTrialUser(demo);
+    return {user:demo};
+};
+export const signOut = async () => setTrialUser(null);
 export function onAuthStateChanged(_, fn) {
-    const timer = setTimeout(() => fn(demo), 0);
-    return () => clearTimeout(timer);
+    observers.add(fn);
+    const timer = setTimeout(() => fn(auth.currentUser), 0);
+    return () => { clearTimeout(timer); observers.delete(fn); };
 }
 document.title = '本機試玩｜英雄競技場';
+const weekStart = arenaWeekRange(Date.now()).startMs;
+const studyDates = Array.from({length:5}, (_,i)=>arenaDateKey(weekStart + i*ARENA_DAY_MS))
+    .filter(date=>date<=arenaDateKey(Date.now()));
+const bonusDates = [12,11,5,4].map(n=>arenaDateKey(weekStart-n*ARENA_DAY_MS));
+const starDates = Array.from({length:140},(_,i)=>arenaDateKey(weekStart-(140-i)*ARENA_DAY_MS));
 const initial = {
-    ...(student === 'rank' && season.key ? Object.fromEntries([3150,2580,2580,2320,1980].map((score,i) =>
+    ...(rankScore && season.key ? Object.fromEntries([3150,2080,2080,1820,1480].map((score,i) =>
         ['duelLeaderboard/demo-' + i, {userId:'demo-' + i, seasonKey:season.key, score, maskedName:['星○熊','抹○兔','海○鯨','小○虎','奶○貓'][i]}])) : {}),
     ['users/' + uid]: {
         ...(student==='duoA' ? {
@@ -52,6 +72,13 @@ const initial = {
             duelWallet:{hero:featured,owned:allHeroes,seen:allHeroes}
         } : {}),
         ...(frogStart ? {heroMastery:{0:{count:frogStart}}} : {}),
+        ...(['packs','shine','daily','albumA','albumB'].includes(student) ? {
+            // Local previews only. Each ticket still goes through the normal claim transaction.
+            adventureBook:{version:2,firstWeek:weekStart,credits:Array.from({length:['daily','albumA','albumB'].includes(student)?16:12},(_,i)=>({
+                key:'demo-pack-'+i,choice:i>=8,sourceLabel:'本機卡包試玩'
+            }))},
+            triviaReading:{week:weekStart,ids:student==='packs'?[0,26,62,116,145,176].map(i=>TRIVIA_CARDS[i].id):[]}
+        } : {}),
         ...(student === 'album' ? {
             heroMastery:{0:{count:29},1:{count:12},2:{count:7},6:{count:3}},
             duelWallet:{hero:0,owned:[0,1,2,4,6,8,23],seen:[0,1,2,4,6,8,13,15,23],games:51,wins:19,coins:180,tickets:2}
@@ -60,6 +87,25 @@ const initial = {
         grades: { S: 0, A: 0, B: 0, C: 0, D: 0 }, arenaTierProgress: { currentTier: 'wood', highestTier: 'wood' },
         correctWordIds: vocabulary.filter(v => /^1/.test(v.category)).slice(0, student === 'new' ? 0 : student === 'nine' ? 9 : 30)
             .map(row => 'main:' + row.id),
+        ...(['weekly','bonus'].includes(student) ? {
+            mistakeStats:Object.fromEntries(vocabulary.slice(0,5).map(({id,word,chinese})=>
+                [id,{word,chinese,source:'main',gameUnitId:1,count:1,reviewStatus:'pending'}])),
+        } : {}),
+        ...(student === 'weekly' ? {
+            arenaTierProgress:{currentTier:'platinum',highestTier:'diamond'},
+            engagement:{version:3, adventure:{dates:studyDates, totalDays:studyDates.length,
+                lastDate:studyDates.at(-1), currentStreak:studyDates.length, bestStreak:studyDates.length}},
+            weeklyArenaResults:{previous:{weekStart:weekStart-7*ARENA_DAY_MS,participated:true,rewardCount:1,rank:1}},
+            arenaHistory:Object.fromEntries(studyDates.map((date,i)=>['demo'+i,{id:'demo'+i,completed:true,
+                timestamp:date+'T00:00:00+08:00',mode:i%2?'duel':'solo',rank:i%2?'':i?'B':'S',
+                totalQuestions:10,correctCount:i?8:10,learnedWords:demoWords.slice(i*4,i*4+(i?8:10))}]))
+        } : {}),
+        ...(['bonus','stars'].includes(student) ? {
+            engagement:{version:3,adventure:student==='bonus'
+                ? {dates:bonusDates,totalDays:4,lastDate:bonusDates.at(-1),bestStreak:2,currentStreak:2}
+                : {dates:starDates,totalDays:140,lastDate:starDates.at(-1),bestStreak:140,currentStreak:140}},
+            adventureBook:{version:2,firstWeek:weekStart,credits:[]}
+        } : {}),
         ...(student === 'season' && goals.length ? {
             duelWallet:{coins:800,correct:0,missions:{key:season.key,correct:goals[0].target,
                 games:goals[2].open?goals[2].target-1:0}},
@@ -70,8 +116,11 @@ const initial = {
             duelStudy:{learned:demoWords.slice(0,5),waiting:{[arenaDateKey(Date.now()-ARENA_DAY_MS)]:demoWords.slice(5)}}
         } : {}),
         ...(student === 'shop' ? { duelWallet: { coins: 1000, tickets: 2, seen: [0, 6, 8, 13, 15, 17] } } : {}),
-        ...(student === 'rank' && season.key ? {
-            duelSeasons: { [season.key]: { ...seasonStats({},season), score:2499, peak:2499,
+        ...(rankScore && season.key ? {
+            correctWordIds:rankWords.map(([,row])=>'main:'+row.id),
+            duelStudy:{learned:spellings.slice(0,reviewCount),
+                waiting:{[arenaDateKey(Date.now()-ARENA_DAY_MS)]:spellings.slice(reviewCount)}},
+            duelSeasons: { [season.key]: { ...seasonStats({},season), score:rankScore, peak:rankScore, pending:rankScore===2000,
                 wins:63, draws:12, losses:42, best:5, correct:920 } },
             duelWallet: { hero:26, tickets:1, coins:300, owned:[0,23,24,25,26], seen:[0,23,24,25,26] }
         } : {}),

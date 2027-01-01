@@ -39,7 +39,8 @@ export const masteryThemes = [
     ['暴走飯糰','海苔','米粒隊長','梅子','熔岩','飯糰衝刺','#ffefaf','crag','charge'],
     ['背書蝸牛','螺殼','慢讀哲學家','紫藤','星軌','螺旋入場','#aaffda','wave','spin'],
     ['招財蟹','蟹鉗','潮間帶富豪','朱紅','金潮','橫行登場','#ffe386','blade','slide'],
-    ['電量兔','閃電','滿電跑者','青檸','雷光','充電彈跳','#75eaff','flame','bounce']
+    ['電量兔','閃電','滿電跑者','青檸','雷光','充電彈跳','#75eaff','flame','bounce'],
+    ['星羽企鵝','星羽','極夜領航員','冰晶','銀河','星翼滑翔','#7be9ff','wing','slide']
 ].map(([name,motif,title,still,orbit,entrance,accent,trim,motion])=>{
     const labels = [motif+'徽章',title,still+motif+'頭框',entrance+'出場動畫',orbit+motif+'動態頭框'];
     return {name,title,frames:{off:'無',still,orbit},entrance,accent,trim,motion,

@@ -9,6 +9,7 @@ const url = 'http://127.0.0.1:5186/?combat&student=blue';
 const errors = [];
 async function open(context) {
     const page = await context.newPage();
+    await page.setExtraHTTPHeaders({'x-trivia-fixture':'1'});
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', r => new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort());
     await page.goto(url);
@@ -24,9 +25,10 @@ async function attach(page) {
         const uid = auth.currentUser.uid;
         if (uid !== 'student-blue') throw Error('Local trial required');
         const read = async () => (await getDoc(doc(db,'users',uid))).data();
-        const commit = action => commitDuel(db,uid,action,()=>({changed:true,engagement:{stamp:true}}));
+        const {arenaNow}=await import('/src/utils/arena-session-service.js');
+        const commit = action => commitDuel(db,uid,action);
         const make = (id,log,ranked=false) => {
-            const at = Date.now();
+            const at = Math.floor(arenaNow())-250;
             return {id,at,seasonKey:ranked ? semester(at).key : null,reserved:true,hero:0,
                 opponent:1,rematch:false,timed:true,rows:[...log].map((c,i) => {
                     const options = Array.from({length:4},(_,j)=>({id:'id'+i+j,word:'word'+i+j,chinese:'意思'+i+j}));
@@ -39,7 +41,11 @@ async function attach(page) {
             return commit({kind:'begin',eventId:match.id,previousId:data.duelStartId,
                 seasonKey:match.seasonKey,score:data.duelSeasons?.[match.seasonKey]?.score || 0});
         };
-        const finish = match => commit({kind:'finish',match,eventId:match.id});
+        const finish = async match => {
+            const result=await commit({kind:'finish',match,eventId:match.id});
+            if(!result.recap) throw Error('Missing receipt for '+match.id+', closed='+result.closed);
+            return result;
+        };
         window.trial = {commit,read,make,begin,finish};
     });
 }
@@ -59,7 +65,7 @@ async function idle(width,log,reason) {
     const recap = p.locator('.duel-recap');
     await recap.waitFor();
     const text = await recap.innerText();
-    assert.ok(text.includes(reason) && text.includes('不計場次') && text.includes('金幣 +0') && text.includes('週聯賽 +0'),text);
+    assert.ok(text.includes(reason) && text.includes('不計打卡與完賽') && text.includes('金幣 +0') && !text.includes('週聯賽'),text);
     assert.ok(await p.locator('.duel').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await p.screenshot({path:'outputs/duel-settlement/idle-'+width+'.png'});
     const result = await p.evaluate(async () => {
@@ -75,7 +81,7 @@ async function idle(width,log,reason) {
         for (const row of good.rows.slice(5)) await correct('valid',row.target.id);
         await correct('valid',good.rows[9].target.id);
         const end = await read();
-        return {idle:data.duelWallet,after:after.duelWallet,stamped:data.engagement?.stamp,
+        return {idle:data.duelWallet,after:after.duelWallet,stamped:data.engagement?.adventure?.totalDays,validDays:end.engagement.adventure.totalDays,
             mastery:end.heroMastery[0].count,coins:receipt.coins,wallet:end.duelWallet,reason:recap.idleReason};
     });
     assert.equal(result.reason,reason);
@@ -83,6 +89,7 @@ async function idle(width,log,reason) {
     assert.equal(result.idle.games,0);
     assert.equal(result.idle.day,undefined);
     assert.ok(!result.stamped);
+    assert.equal(result.validDays,1);
     assert.equal(result.coins,25);
     assert.equal(result.wallet.coins,35);
     assert.equal(result.wallet.corrections,5);
@@ -91,6 +98,53 @@ async function idle(width,log,reason) {
     await context.close();
     console.log('Passed',width,reason);
 }
+async function studyReward(correction) {
+    const context=await browser.newContext({viewport:{width:320,height:568},reducedMotion:'reduce'});
+    const page=await open(context);
+    await page.evaluate(async correction=>{
+        const {updateDoc}=await import('/scripts/duel-local.js');
+        const {arenaDateKey,arenaWeekRange,ARENA_DAY_MS}=await import('/src/utils/arena-scoring.js');
+        const start=arenaWeekRange(Date.now()).startMs;
+        const dates=[12,11,5,4].map(i=>arenaDateKey(start-i*ARENA_DAY_MS));
+        await updateDoc('users/student-blue',{engagement:{version:3,adventure:{dates,totalDays:4}}});
+        const {make,begin}=window.trial;
+        const game=make('bonus',correction?'yyyynnnnnn':'yyyyynnnnn');
+        await begin(game);
+        sessionStorage.setItem('english-quest:unsaved-duel:student-blue',JSON.stringify(game));
+    },correction);
+    await page.reload();
+    await attach(page);
+    await page.getByText('重試上場結算').click();
+    await page.locator('.duel-recap').waitFor();
+    if (!correction) {
+        await page.getByText(/打卡獎勵 · 隨機券 ×1/).waitFor();
+        await page.screenshot({path:'outputs/duel-settlement/study-reward.png'});
+    }
+    const result=await page.evaluate(async correction=>{
+        const {make,begin,finish,commit,read}=window.trial;
+        const {weeklyTickets}=await import('/src/utils/adventure.js');
+        const first=(await finish(make('bonus','yyyyynnnnn'))).recap;
+        if(correction) for (const row of first.rows.slice(4)) {
+            const id=row.target.id;
+            await commit({kind:'correct',eventId:'bonus-'+id,matchId:first.id,id,answer:id});
+        }
+        const after=(await finish(make('bonus','yyyyynnnnn'))).recap;
+        const retry=make('again','yyyyyyyyyy');
+        await begin(retry);
+        const last=(await finish(retry)).recap;
+        const data=await read();
+        return {before:first.studyReward?.awards,after:after.studyReward?.awards,again:last.studyReward,
+            days:data.engagement.adventure.totalDays,keys:weeklyTickets(data,Date.now()).map(t=>t.key)};
+    },correction);
+    assert.deepEqual(result.before,correction?undefined:['隨機券 ×1']);
+    assert.deepEqual(result.after,['隨機券 ×1']);
+    assert.equal(result.again,undefined);
+    assert.equal(result.days,5);
+    assert.deepEqual(result.keys,['study-total/5']);
+    await context.close();
+    console.log('Passed 2+2+1, same-day retry and '+(correction?'full corrections':'five correct answers'));
+}
+
 async function zeroHits(width,loss) {
     const context=await browser.newContext({viewport:{width,height:width===320?568:844},
         colorScheme:width===320?'light':'dark',reducedMotion:'reduce'});
@@ -109,7 +163,7 @@ async function zeroHits(width,loss) {
     await recap.waitFor();
     assert.equal(await recap.locator('.duel-result h2').innerText(),loss?'落敗':'平手');
     const text=await recap.innerText();
-    for(const t of ['週聯賽 +0','不計入週榜','金幣 +0','本場與訂正不發金幣','答對 0 / 10 題']) assert.ok(text.includes(t),text);
+    for(const t of ['全錯不打卡','金幣 +0','本場與訂正不發金幣','答對 0 / 10 題']) assert.ok(text.includes(t),text);
     assert.doesNotMatch(text,/不計場次|中離/);
     assert.ok(await p.locator('.duel').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await p.screenshot({path:'outputs/duel-settlement/zero-'+width+'.png'});
@@ -126,8 +180,12 @@ async function zeroHits(width,loss) {
         const next=make('after-zero','ynnnnnnnnn');
         await begin(next);
         const earned=(await finish(next)).recap;
-        for(const row of next.rows.slice(1)) await correct(next.id,row.target.id);
-        return {after:after.duelWallet,zero:retry,earned,end:(await read()).duelWallet};
+        const zeroDays=after.engagement.adventure.totalDays;
+        for(const row of next.rows.slice(1,9)) await correct(next.id,row.target.id);
+        const partial=(await read()).engagement.adventure.totalDays;
+        await correct(next.id,next.rows[9].target.id);
+        const done=(await read()).engagement.adventure.totalDays;
+        return {zeroDays,partial,done,after:after.duelWallet,zero:retry,earned,end:(await read()).duelWallet};
     });
     assert.equal(result.zero.corrected.length,10);
     assert.equal(result.zero.arenaEligible,false);
@@ -135,7 +193,8 @@ async function zeroHits(width,loss) {
     assert.equal(result.zero.reviewCoins,undefined);
     assert.equal(result.after.coins,0);
     assert.equal(result.after.day,undefined);
-    assert.equal(result.earned.added,300);
+    assert.equal(result.earned.added,undefined);
+    assert.deepEqual([result.zeroDays,result.partial,result.done],[0,0,1]);
     assert.equal(result.earned.coins,25);
     assert.equal(result.end.coins,35);
     await context.close();
@@ -235,6 +294,7 @@ async function mastery() {
 try {
     await Promise.all([idle(320,'----------','全場未作答'),idle(390,'yyyyy---nn','連續 3 題逾時')]);
     await Promise.all([zeroHits(320,false),zeroHits(390,true)]);
+    await Promise.all([studyReward(false),studyReward(true)]);
     await mastery();
     assert.deepEqual(errors,[]);
 } finally {await browser.close();}

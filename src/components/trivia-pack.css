@@ -1,0 +1,577 @@
+.map-fact {
+    display:grid; justify-items:center; padding:2px 4px;
+    border:1px solid #946033; background:#3f2732;
+    font-size:10px; font-weight:bold; line-height:1.25; white-space:nowrap;
+}
+.map-fact:hover {border-color:#ffe585;background:#624044}
+.trivia-album {overflow-y:auto; scrollbar-width:thin; scrollbar-color:#ad94d9 #21172f}
+.trivia-filters [aria-pressed] {
+    height:36px; padding:0 5px; white-space:nowrap;
+    font:600 11px/1.15 system-ui,sans-serif;
+    color:#f4eaff; background:#211930; border:2px solid #635378;
+}
+.trivia-filters [aria-pressed="true"] {color:#24102e;background:#ffce46;border-color:#ffe69a}
+.trivia-filters button:hover {border-color:#ffdd8a}
+.trivia-daily {
+    display:block; flex:none; text-align:left; margin:8px 8px 0; padding:8px 11px;
+    color:#fff9e4; border:2px solid #fbc54c;
+    box-shadow:inset 0 0 0 2px #3d2036,inset 0 0 0 3px #f0a9354d,0 2px 0 #060412;
+    background:radial-gradient(ellipse at top left,#7c4228 0,transparent 56%),
+        linear-gradient(120deg,#472341,#2c1b3d 88%);
+    overflow-wrap:anywhere;
+}
+.trivia-daily-head {
+    display:flex; align-items:center; gap:5px;
+    color:#ffe38c; font-size:14px; font-weight:700; line-height:1.3;
+}
+.trivia-daily-head > svg {fill:#ffbe24;stroke:#fff0a9}
+.trivia-daily-head b {font:bold 14px/1.1 monospace;letter-spacing:1px}
+.trivia-daily-head span {
+    display:inline-flex; align-items:center; margin-left:auto; padding:3px 2px 3px 7px;
+    background:#ffda68; color:#311527; font-size:12px;
+    box-shadow:inset 0 -2px #e2991b;
+}
+.trivia-daily strong {display:block; font-size:16px; line-height:1.45; margin:4px 0 1px}
+.trivia-excerpt {
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
+    color:#efe6ff; font:13px/1.45 system-ui,sans-serif;
+}
+.trivia-daily:enabled:hover {border-color:#fff3b0;box-shadow:inset 0 0 14px #ffcc5040,0 0 8px #ffbf3266}
+.trivia-actions button {min-height:40px}
+.trivia-counts {font:600 11px/1.35 system-ui,sans-serif; font-variant-numeric:tabular-nums; color:#e3d8f5; white-space:nowrap}
+.trivia-hints {font:12px/1.35 system-ui,sans-serif; color:#e3d8f5}
+.trivia-badges {
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)); gap:8px;
+    font:12px/1.45 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+}
+.trivia-badges span {display:inline-block; width:47px}
+.trivia-preview-label {margin-bottom:12px; font-size:13px; color:#ffe397}
+.trivia-daily-claim {margin-top:12px; font-size:13px; color:#ffecb5; line-height:1.6}
+.trivia-daily-claim p+p {font-size:12px; color:#e5dbff}
+.trivia-daily-claim button {
+    margin-top:7px; width:100%; padding:7px; color:#28132c; background:#ffd452;
+    border:2px solid #fff1b1; font-weight:700; font-size:14px;
+    box-shadow:inset 0 -3px #ee9c1c,0 3px #100722;
+}
+.trivia-daily-claim small {display:block; font-size:12px; font-weight:500}
+.trivia-daily-claim button:enabled:hover {background:#ffe589}
+.trivia-daily-claim button:disabled,.trivia-daily:disabled {opacity:.65;cursor:wait}
+.trivia-daily-claim button:enabled:active,.trivia-daily:enabled:active,.map-fact:active {transform:translateY(2px)}
+.map-fact:focus-visible,.trivia-album button:focus-visible,.trivia-sheet :is(button,a):focus-visible {
+    outline:2px solid #9afaff; outline-offset:2px;
+}
+@media (max-width:370px) {
+    .trivia-heading {padding:8px 6px}
+    .trivia-counts {font-size:10px}
+    .trivia-heading .trivia-filters {gap:2px}
+    .trivia-filters button:last-child {width:32px}
+    .trivia-filters [aria-pressed] {font-size:10px; padding-inline:3px}
+    .trivia-daily {padding:7px 9px}
+    .trivia-daily-head {font-size:13px;gap:4px}
+    .trivia-daily-head b {font-size:13px}
+    .trivia-actions button {padding-inline:2px}
+    .map-fact {padding-inline:2px}
+}
+.trivia-picker {
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+    padding:12px 10px;
+    gap:12px;
+    text-align:center;
+    font-size:13px;
+    color:#e9dcff;
+}
+.trivia-picker b {color:#ffe398}
+.trivia-ranges,.trivia-numbers {
+    display:grid;
+    gap:6px;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+}
+.trivia-numbers {
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    overflow-y:auto;
+    scrollbar-width:thin;
+    scrollbar-color:#a689d8 #241b3b;
+}
+.trivia-picker button {
+    position:relative;
+    background:#211835;
+    border:2px solid #54436e;
+    min-height:36px;
+    font:600 clamp(11px,3.2vw,13px)/1.1 monospace;
+    color:#e0d3f6;
+}
+.trivia-numbers button {
+    min-height:clamp(44px,7dvh,60px);
+    font-size:clamp(14px,4.1vw,18px);
+    color:#ffedb9;
+    border-color:#b48339;
+    background:linear-gradient(#493048,#301e37);
+    box-shadow:inset 0 -3px #180f23;
+}
+.trivia-picker button:enabled:hover {background:#614171;border-color:#ffe086}
+.trivia-picker button:enabled:active {box-shadow:inset 0 3px #180f23}
+.trivia-ranges [aria-pressed="true"] {color:#27142d;border-color:#fff0a1;background:#ffbf35}
+.trivia-picker button:focus-visible {outline:2px solid #81f8ff;outline-offset:-4px}
+.trivia-ranges [aria-pressed="true"]:enabled:hover {background:#ffda6b;color:#190d29}
+.trivia-ranges [aria-pressed="true"]:focus-visible {outline-color:#422151}
+.trivia-numbers button:disabled {
+    color:#a9a0bb;
+    background:#211930;
+    border-color:#443755;
+    box-shadow:none;
+    cursor:not-allowed;
+}
+.trivia-numbers span {position:absolute;right:2px;top:1px;color:#85e4b1;font-size:13px}
+.trivia-picker .trivia-picker-note {font-size:12px;color:#a4eec6}
+@media (max-height:480px) {
+    .trivia-picker {padding:5px 10px;gap:5px;font-size:12px}
+    .trivia-ranges button {min-height:28px}
+}
+.trivia-popup {
+    width:min(100%,384px);
+    max-width:100%;
+    max-height:calc(100dvh - 12px);
+    padding:16px;
+    margin:auto;
+    overflow:hidden;
+    color:white;
+    background:transparent;
+}
+.trivia-popup,.pack-stage.random-foil {
+    --foil-light:#aaf6ff;
+    --foil:#218cfb;
+    --foil-dark:#1747b7;
+    --foil-shadow:#102061;
+    --foil-ink:#0b174a;
+    --sky:#194fc1;
+    --sky-edge:#090d3d;
+    --glow:#53cdff;
+}
+.trivia-popup[open] {display:flex; align-items:center; justify-content:center}
+.trivia-popup::backdrop {background:rgb(0 0 0 / 85%)}
+.trivia-popup.gold-pack,.pack-stage.choice-foil {
+    --foil-light:#fffbd1;
+    --foil:#ffcc32;
+    --foil-dark:#cd7303;
+    --foil-shadow:#984007;
+    --foil-ink:#57220d;
+    --sky:#d78908;
+    --sky-edge:#421039;
+    --glow:#ffeb77;
+}
+.trivia-popup .trivia-sheet {
+    max-height:calc(100dvh - 44px);
+    scrollbar-color:var(--foil-light) #20153c;
+    scrollbar-width:thin;
+    outline:none;
+    overflow-wrap:anywhere;
+}
+.trivia-popup .trivia-owned {
+    position:relative;
+    background:linear-gradient(165deg,#143474,#141d49 44%,#191432);
+    border-color:#66d7ff;
+    box-shadow:inset 0 0 0 2px #164d99,0 0 20px #148bff55;
+}
+.trivia-popup.gold-pack .trivia-owned {
+    background:radial-gradient(ellipse at top,#88521555,transparent 49%),
+        linear-gradient(165deg,#522c13,#291737 44%,#371b15);
+    border-color:#ffd45c;
+    border-image:linear-gradient(130deg,#ed9a1d,#fff8b6 12%,#ffbe30 34%,#dc8317 50%,#fff8c3 78%,#ffb11a) 1;
+    box-shadow:inset 0 0 0 2px #a0610a,inset 0 0 24px #ffbf2429,0 0 24px #ffbc3666;
+}
+.trivia-popup .pack-result {color:var(--foil-light)}
+.trivia-popup.showing-pack {
+    height:min(720px,100dvh - 12px);
+    isolation:isolate;
+    border-radius:12px;
+}
+.showing-pack .trivia-sheet {max-height:100%;overflow:hidden;pointer-events:none}
+.pack-cover {
+    z-index:1;
+    position:absolute;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:16px;
+    padding:14px;
+    background:radial-gradient(circle at 50% 37%,var(--foil) 0%,var(--foil-dark) 36%,var(--foil-ink) 74%);
+    color:#fff;
+    font-family:system-ui,sans-serif;
+    text-shadow:0 2px 2px #0b123d;
+}
+.pack-cover::before {
+    content:"";
+    position:absolute;
+    inset:8px;
+    border:2px solid var(--foil-light);
+    border-radius:8px;
+    box-shadow:inset 0 0 12px var(--glow);
+}
+.pack-cover-brand {
+    color:var(--foil-light);
+    font:bold 17px/1.2 monospace;
+    letter-spacing:1px;
+}
+.pack-cover-emblem {
+    display:grid;
+    place-items:center;
+    width:57%;
+    aspect-ratio:1;
+    font-size:min(26vw,88px);
+    background:repeating-conic-gradient(from 11deg,#fff2 0deg 8deg,transparent 8deg 23deg),radial-gradient(white,var(--glow));
+    border-radius:50%;
+    outline:4px double var(--foil-light);
+    box-shadow:0 0 24px var(--foil-light);
+}
+.pack-cover strong {
+    font-size:clamp(24px,7vw,29px);
+    line-height:1.3;
+    text-wrap:balance;
+    display:-webkit-box;
+    -webkit-box-orient:vertical;
+    -webkit-line-clamp:2;
+    overflow:hidden;
+}
+.pack-cover span {
+    font-weight:bold;
+    font-size:18px;
+    color:var(--foil-light);
+    border-block:1px solid;
+    padding:3px 22px;
+}
+.gold-pack .pack-cover {
+    gap:5%;
+    background:repeating-conic-gradient(from 11deg,#ffdb700d 0deg 1deg,transparent 1deg 15deg),
+        radial-gradient(circle,#c67718,#4a1f40 46%,#16102c 85%);
+}
+.gold-pack .pack-cover::before {
+    border:4px double #ffdc77;
+    box-shadow:inset 0 0 22px #ffb63180,0 0 8px #ffbb43a6;
+}
+.gold-compass {
+    width:min(82%,45dvh);
+    min-height:0;
+    filter:drop-shadow(0 0 8px #ffb425aa);
+}
+.gold-pack .pack-cover strong {
+    font:bold 30px/1.15 monospace;
+    letter-spacing:3px;
+    color:#fff5b3;
+    text-shadow:0 0 12px #ffbc32;
+}
+[data-stage="burst"] .pack-cover {animation:cover-out var(--flight) both}
+@keyframes cover-out {
+    0%,58.99% {visibility:visible}
+    59%,100% {visibility:hidden}
+}
+@keyframes pack-turn {
+    0%,47% {rotate:y 0deg}
+    58.99% {rotate:y -90deg}
+    59% {rotate:y 90deg}
+    76%,100% {rotate:y 0deg}
+}
+@media (max-height:450px) {
+    .pack-cover {gap:6px}
+    .pack-cover-emblem {width:min(36%,31dvh);font-size:min(60px,19dvh)}
+    .pack-cover strong {font-size:20px}
+    .pack-cover span {display:none}
+}
+.trivia-popup[data-stage="sealed"] .trivia-sheet {visibility:hidden}
+.trivia-popup[data-stage="burst"] .trivia-sheet {
+    animation:pack-card var(--flight) both,pack-turn var(--flight) both;
+}
+.trivia-popup.gold-pack[data-stage="burst"] .trivia-sheet {
+    animation-name:gold-card,gold-turn;
+}
+/* The foil falls away first. The second burst hits as the gold face appears. */
+.gold-pack[data-stage="burst"] .pack-stage .pack-grip {animation-duration:1.45s}
+.gold-aura {
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    width:min(145vw,840px); height:min(118dvh,820px);
+    z-index:-1; pointer-events:none;
+    mask-image:radial-gradient(ellipse closest-side,black 65%,transparent);
+    background:radial-gradient(ellipse closest-side,#ffffea 24%,#ffe371 51%,#fc9205aa 70%,transparent);
+    animation:gold-light var(--flight) both;
+}
+.gold-aura svg {
+    position:absolute; width:100%; height:100%;
+    filter:drop-shadow(0 0 4px #fff) drop-shadow(0 0 8px #ffb70f);
+    animation:gold-dust var(--flight) both;
+}
+.gold-aura::before,.gold-aura::after {
+    content:""; position:absolute; top:50%; left:50%; aspect-ratio:1;
+}
+.gold-aura::before {
+    width:min(200%,1080px);
+    background:repeating-conic-gradient(#fff9d1e6 0deg 3deg,transparent 4deg 13deg,#fff6cb99 13deg 14deg,transparent 15deg 23deg);
+    mask-image:radial-gradient(circle,#000 26%,transparent 65%);
+    animation:gold-rays var(--flight) ease-out both;
+}
+.gold-aura::after {
+    width:min(92%,350px); border-radius:50%;
+    box-shadow:0 0 0 3px #fffbd0,0 0 24px 8px #fff7ae,inset 0 0 24px 8px #ffdc64;
+    animation:gold-ring var(--flight) both;
+}
+.gold-shine,.gold-shine::before,.gold-shine::after {
+    position:absolute; inset:0; pointer-events:none;
+}
+.gold-shine {overflow:hidden}
+.gold-shine::before {
+    content:"";
+    box-shadow:inset 0 0 14px 3px #fffac4,inset 0 0 40px 7px #ffb31cbc;
+    animation:gold-light var(--flight) both;
+}
+.gold-shine::after {
+    content:"";
+    background:linear-gradient(114deg,transparent 30%,#ffcc5726 40%,#fffad962 46%,#fffacb10 47% 50%,#fffbd540 51%,transparent 59%);
+    animation:gold-sweep var(--flight) both;
+}
+.gold-shine i {
+    position:absolute; aspect-ratio:1;
+    filter:drop-shadow(0 0 3px #fffbd9) drop-shadow(0 0 7px #ffb508);
+    animation:gold-glint calc(var(--flight) * .19) both;
+}
+.gold-shine i::after {
+    content:""; display:block; height:100%;
+    background:radial-gradient(white 21%,#fff9c8 40%,#ffd34e 70%);
+    clip-path:polygon(50% 0,56% 37%,76% 24%,63% 44%,100% 50%,63% 56%,76% 76%,56% 63%,50% 100%,44% 63%,24% 76%,37% 56%,0 50%,37% 44%,24% 24%,44% 37%);
+}
+.pack-sky {
+    position:absolute; inset:0; z-index:-1; overflow:hidden;
+    background:radial-gradient(ellipse at 50% 46%,#fffde4 0%,var(--glow) 23%,var(--sky) 62%,var(--sky-edge) 100%);
+    animation:sky-in .23s ease-out;
+}
+.pack-sky i {
+    position:absolute; inset:-30%; opacity:.6;
+    background:repeating-conic-gradient(from 7deg,transparent 0 9deg,#fff5 9.3deg 11.5deg,
+        transparent 12deg 21deg,#fff3 21deg 22.5deg,transparent 23deg 34deg);
+    mask-image:radial-gradient(ellipse,transparent 16%,black 44%,transparent 62%);
+    animation:sky-spin 24s linear infinite;
+}
+.pack-sky::after {
+    content:""; position:absolute; inset:0;
+    background:radial-gradient(ellipse,var(--glow),var(--sky-edge) 71%);opacity:0;
+}
+[data-stage="burst"] .pack-sky {animation:sky-out var(--flight) both}
+.gold-pack[data-stage="burst"] .pack-sky {animation-duration:calc(var(--flight) * .72)}
+[data-stage="burst"] .pack-sky::after {animation:nightfall var(--flight) both}
+.pack-stage {
+    position:absolute; inset:0; z-index:2;
+    display:grid; place-items:center;
+    animation:pack-in .42s cubic-bezier(.2,.89,.28,1.32) both;
+    pointer-events:none;
+}
+.pack-grip {
+    --cut:0;
+    position:relative;
+    display:block;
+    width:min(55vw,215px,32dvh);
+    aspect-ratio:220/336;
+    transform:translateY(calc(-4% + 14% * var(--cut))) scale(calc(1 + .08 * var(--cut)));
+    touch-action:none;
+    user-select:none;
+    cursor:grab;
+    background:none;
+    border:0;
+    padding:0;
+    pointer-events:auto;
+    -webkit-tap-highlight-color:transparent;
+}
+.pack-grip:active {cursor:grabbing}
+.pack-grip:focus-visible,.pack-skip:focus-visible {
+    outline:3px solid white;
+    outline-offset:5px;
+    border-radius:6px;
+}
+.pack-wrapper {
+    display:block;
+    width:100%;height:100%;
+    pointer-events:none;
+    overflow:visible;
+    filter:drop-shadow(0 6px 0 #180b3b40) drop-shadow(0 14px 16px #1a0d3f55);
+}
+.pack-gloss {animation:foil-gloss 1.45s ease-in-out infinite}
+.pack-beam {
+    pointer-events:none;
+    position:absolute; bottom:84%; left:-2%;
+    height:62%; width:102%;
+    transform-origin:bottom left;
+    transform:scaleX(var(--cut));
+    opacity:clamp(0,calc(var(--cut) * 2),1);
+    background:radial-gradient(ellipse at bottom,white 15%,var(--foil-light) 32%,transparent 69%);
+    filter:blur(6px);
+}
+.pack-fragments {
+    position:absolute; top:12%; left:5%;width:90%;
+    pointer-events:none;
+}
+.pack-fragments i,.pack-stars i {
+    display:block;
+    position:absolute;
+    width:10px; height:13px;
+    background:var(--foil-light);
+    opacity:0;
+}
+.pack-fragments i {
+    left:var(--origin);
+    clip-path:polygon(0 0,100% 48%,27% 100%);
+    background:linear-gradient(120deg,var(--foil-light),var(--foil-dark));
+}
+.pack-grip[data-tearing] .pack-fragments i {
+    animation:foil-piece .66s var(--delay) ease-out both;
+}
+[data-stage="burst"] .pack-grip {
+    animation:packet-drop var(--flight) both;
+    pointer-events:none;
+}
+[data-stage="burst"] .pack-strip {animation:foil-away .55s ease-in both}
+[data-stage="burst"] .pack-beam {animation:beam-out .7s both}
+.pack-stars {
+    position:absolute;z-index:3;pointer-events:none;
+    top:40%;left:50%;
+}
+.pack-stars i {
+    border-radius:2px;
+    box-shadow:0 0 10px var(--glow);
+    animation:pack-confetti var(--flight) var(--delay) both;
+}
+.pack-stars i:nth-child(3n) {background:var(--glow)}
+.pack-stars i:nth-child(even) {
+    background:white;
+    width:17px;height:21px;
+    clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
+}
+.gold-pack .pack-stars::after {
+    content:"";position:absolute;
+    width:min(80vw,300px);aspect-ratio:1;
+    background:repeating-conic-gradient(transparent 0deg 15deg,#fffa 16deg 17deg,transparent 17.5deg 30deg);
+    mask-image:radial-gradient(circle,transparent 24%,black 40%,transparent 72%);
+    animation:gold-burst 1.25s ease-in-out both;
+}
+.pack-label,.pack-skip {
+    z-index:4;
+    position:absolute;
+    white-space:nowrap;
+    text-align:center;
+    font-size:14px;
+    font-weight:700;
+    text-shadow:0 2px 2px #080e34;
+}
+.pack-label {
+    top:80%;
+    border-radius:30px;
+    padding:6px 16px;
+    background:#101330a8;
+    border:1px solid #fff6;
+    pointer-events:none;
+}
+.pack-skip {
+    bottom:3%;min-height:44px;
+    color:white;
+    padding:6px 18px;
+    border:1px solid transparent;
+    background:#120d3099;
+    border-radius:6px;
+}
+.pack-skip:hover {border-color:var(--foil-light);background:#120e38cc}
+.pack-stage:has([data-tearing]) ~ .pack-label,
+[data-stage="burst"] .pack-label {opacity:0; transition:opacity .12s}
+[data-stage="burst"] .pack-skip {animation:pack-hint var(--flight) forwards}
+[data-stage="burst"] .pack-skip:focus-visible {animation:none}
+@keyframes pack-in {
+    from {transform:scale(.55) translateY(16%);opacity:0}
+    to {transform:scale(1);opacity:1}
+}
+@keyframes sky-in {from{opacity:0}}
+@keyframes sky-spin {to{transform:rotate(1turn)}}
+@keyframes sky-out {0%,55%{opacity:1}100%{opacity:0}}
+@keyframes nightfall {0%{opacity:0}25%,100%{opacity:1}}
+@keyframes foil-gloss {0%,12%{transform:translateX(0)}78%,100%{transform:translateX(425px)}}
+@keyframes foil-away {
+    from{transform:translate(0)}
+    to{transform:translate(165px,155px) rotate(36deg);opacity:0}
+}
+@keyframes foil-piece {
+    from {opacity:0;transform:translate(0,0) scale(.4)}
+    10% {opacity:1}
+    70% {opacity:1;transform:translate(var(--drift),var(--lift)) rotate(var(--spin))}
+    to {opacity:0;transform:translate(var(--drift),-7px) rotate(var(--spin)) scale(.6)}
+}
+@keyframes packet-drop {
+    0% {transform:translateY(10%) scale(1.08)}
+    16% {transform:translateY(25%) scale(1.1);animation-timing-function:cubic-bezier(.41,.04,.66,.83)}
+    70%,100% {transform:translateY(210%) rotate(9deg) scale(.9)}
+}
+@keyframes beam-out { 0%{opacity:1} 100%{opacity:0} }
+@keyframes pack-card {
+    0% {transform:translateY(0) scale(.26);filter:brightness(2)}
+    31% {transform:translateY(-20%) scale(.47);filter:brightness(1.15)}
+    68% {transform:translateY(0) scale(1.025);filter:brightness(1)}
+    86%,100% {transform:scale(1)}
+}
+@keyframes gold-card {
+    0% {transform:scale(.24);filter:brightness(2)}
+    22% {transform:translateY(-16%) scale(.61) rotate(-6deg);filter:brightness(1.12)}
+    45% {transform:translateY(-9%) scale(.69) rotate(3deg);filter:brightness(1)}
+    56% {transform:translateY(-8%) scale(.63);filter:brightness(1.55)}
+    70% {transform:scale(1.018);filter:brightness(1.12)}
+    82% {transform:scale(.99);filter:brightness(1)}
+    92%,100% {transform:scale(1)}
+}
+@keyframes gold-turn {
+    0%,26% {rotate:y 0deg}
+    48% {rotate:y 17deg;animation-timing-function:ease-in}
+    58.99% {rotate:y -90deg}
+    59% {rotate:y 90deg;animation-timing-function:ease-out}
+    71% {rotate:y -7deg}
+    84%,100% {rotate:y 0deg}
+}
+@keyframes gold-light {
+    0%,55%,100% {opacity:0}
+    64%,73% {opacity:1}
+}
+@keyframes gold-rays {
+    0%,55% {transform:translate(-50%,-50%) scale(.4) rotate(-12deg)}
+    78%,100% {transform:translate(-50%,-50%) scale(1.14) rotate(8deg)}
+}
+@keyframes gold-dust {
+    0%,57% {opacity:0; transform:scale(.45) rotate(-8deg)}
+    72% {opacity:1; transform:scale(.9)}
+    95%,100% {opacity:0; transform:scale(1.24) rotate(6deg)}
+}
+@keyframes gold-ring {
+    0%,57% {transform:translate(-50%,-50%) scale(.2)}
+    82%,100% {transform:translate(-50%,-50%) scale(2.45)}
+}
+@keyframes gold-sweep {
+    0%,64% {transform:translateX(-100%)}
+    94%,100% {transform:translateX(100%)}
+}
+@keyframes gold-glint {
+    0% {transform:translate(-50%,-50%) scale(0) rotate(-40deg);opacity:0}
+    35% {transform:translate(-50%,-50%) scale(1.06);opacity:1}
+    100% {transform:translate(-50%,-50%) scale(.15) rotate(45deg);opacity:0}
+}
+@keyframes gold-burst {
+    0%{transform:translate(-50%,-50%) scale(.25) rotate(-18deg);opacity:0}
+    53%{transform:translate(-50%,-50%) scale(1.2) rotate(9deg);opacity:1}
+    100%{transform:translate(-50%,-50%) scale(1.8) rotate(30deg);opacity:0}
+}
+@keyframes pack-confetti {
+    0%{opacity:0;transform:scale(.1)}
+    8%{opacity:1}
+    48%{opacity:1;transform:rotate(var(--direction)) translateY(var(--reach)) rotate(var(--spin))}
+    85%,100%{opacity:0;transform:translateY(132px) rotate(var(--direction)) translateY(var(--reach)) rotate(var(--spin)) scale(.6)}
+}
+@keyframes pack-hint {0%,57%{opacity:1}90%,100%{opacity:0}}
+@media (max-height:445px) {
+    .pack-label{top:4%;font-size:12px;padding:3px 10px}
+    .pack-skip{bottom:1%;padding:3px 12px;font-size:12px}
+}
+@media (prefers-reduced-motion:reduce) {
+    .showing-pack * {animation:none!important}
+}

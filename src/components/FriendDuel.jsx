@@ -1,7 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Copy, ExternalLink } from 'lucide-react';
 import { friendRoomKey, profiles, trialPlayer } from '../utils/friend-profiles.js';
-import { arenaWeekRange, getArenaWeeklyStats } from '../utils/arena-scoring.js';
 import { moves } from '../utils/duel-moves.js';
 import { ROUND } from '../utils/duel-combat.js';
 import { playMusic, playSound } from '../utils/audio.js';
@@ -10,7 +9,7 @@ import { Hero } from './DuelHeroes.jsx';
 import HeroPortrait from './HeroPortrait.jsx';
 import FriendBadge from './FriendBadge.jsx';
 import { friendStyle } from '../utils/friend-style.js';
-import { rosterSize } from '../utils/duel-season.js';
+import { rosterIds } from '../utils/duel-season.js';
 import { arenaNow } from '../utils/arena-session-service.js';
 import './friend-duel.css';
 
@@ -100,13 +99,13 @@ function Invite({code}) {
 
 export default function Friends({hero,scene,back,onSaved,CombatView,Results,reduced,playEvents,records,wallet}) {
     const [id,setId]=useState(hero);
-    const total=rosterSize(arenaNow(),wallet.owned);
+    const roster=rosterIds(arenaNow(),wallet.owned);
+    const step=delta=>setId(roster[(roster.indexOf(id)+roster.length+delta)%roster.length]);
     const preview=friendStyle(id,records,wallet);
     const [code,setCode]=useState(invite);
     const [room,setRoom]=useState(null);
     const [error,setError]=useState('');
     const [busy,setBusy]=useState(false);
-    const [summary,setSummary]=useState(null);
     const [syncError,setSyncError]=useState(false);
     const [retry,setRetry]=useState(0);
     const box=useRef(null);
@@ -212,16 +211,11 @@ export default function Friends({hero,scene,back,onSaved,CombatView,Results,redu
         if(phase==='play') return;
         let ignore=false;
         setSyncError(false);
-        request({op:'history'}).then(async({entries,quota})=>{
+        request({op:'history'}).then(async({entries})=>{
             if(ignore)return;
             const data=await syncFriends(entries);
             if(ignore)return;
             saved.current(data);
-            const rows=Object.values(data.arenaHistory||{});
-            const range=arenaWeekRange(Date.now());
-            const total=list=>getArenaWeeklyStats(list,range).duel?.score??0;
-            const week=total(rows);
-            setSummary({week,used:quota.used,added:week-total(rows.filter(a=>a.id!==resultId)),id:resultId});
         }).catch(()=>{if(!ignore)setSyncError(true);});
         return ()=>{ignore=true;};
     },[phase,resultId,retry]);
@@ -232,24 +226,21 @@ export default function Friends({hero,scene,back,onSaved,CombatView,Results,redu
     const styles=[self?.style,rival?.style];
     const ready=()=>{playMusic('arena');send('ready',{ready:!self.ready});};
     const rules=<div className="friend-rules">
-        <b>週聯賽半分　勝 150 · 平 100 · 負 50</b>
-        <small>雙方各主動作答至少 5 題、答對至少 1 題。任一方連續 3 題逾時、退出或斷線未恢復，雙方不計分。</small>
-        <small>每對好友每天首場有效對戰計分，每人每天最多 2 場。超額仍可練習，不影響段位或獎勵。</small>
+        <b>好友練習 · 不影響學期段位與打卡</b>
+        <small>練習結束後可查看答題及錯題紀錄。</small>
         <small>精通與外觀僅供展示。好友戰不累積精通、賽季任務或金幣。</small>
     </div>;
-    const tally=summary && <small>今日好友計分 {summary.used} / 2 場　·　本週對戰 {summary.week} 分</small>;
     return <div ref={box} className="friends">
         {error&&<p role="alert">{error}</p>}
-        {syncError&&<button onClick={()=>setRetry(retry+1)}>重新同步聯賽分數與錯題</button>}
+        {syncError&&<button onClick={()=>setRetry(retry+1)}>重新同步練習與錯題</button>}
         {!room?<><header><button disabled={busy} onClick={()=>{history.replaceState(null,'','/?combat&student='+user);back();}}><ChevronLeft size={17}/>選角</button><h2>好友對戰</h2><span>{profiles[user]}</span></header>
             <div className="duel-stack">
                 <div className="friend-pick">
-                    <button aria-label="上一隻" disabled={busy} onClick={()=>setId((id+total-1)%total)}><ChevronLeft/></button>
+                    <button aria-label="上一隻" disabled={busy} onClick={()=>step(-1)}><ChevronLeft/></button>
                     <div><FriendHero style={preview} size={85}/><p className="gold">{moves[id].name}</p>
                         <FriendBadge style={preview} showEntry/></div>
-                    <button aria-label="下一隻" disabled={busy} onClick={()=>setId((id+1)%total)}><ChevronRight/></button>
+                    <button aria-label="下一隻" disabled={busy} onClick={()=>step(1)}><ChevronRight/></button>
                 </div>
-                {tally}
                 <button className={invite?'':'primary'} disabled={busy} onClick={()=>enter('create')}>建立房間</button>
                 <form onSubmit={e=>{e.preventDefault();enter('join');}}>
                     <input aria-label="房號" placeholder="6 位數房號" inputMode="numeric" autoComplete="off"
@@ -269,7 +260,7 @@ export default function Friends({hero,scene,back,onSaved,CombatView,Results,redu
                         <FriendHero style={p.style} size={78}/>
                         <p>{moves[p.hero].name}{p.ready?' ✓':''}</p>
                         <FriendBadge style={p.style} showEntry/>
-                        <small>{p.reason||'本場可計分 · 剩 '+(2-p.used)+' 場'}</small></>:<b>等待好友加入…</b>}
+                        <small>好友練習 · 不計排位</small></>:<b>等待好友加入…</b>}
                 </div>)}</div>
                 {!rival?<Invite code={room.code}/>:<>
                     <p>{ROUND/1000} 秒 · 各自作答 · 時間到比血量</p>
@@ -281,12 +272,11 @@ export default function Friends({hero,scene,back,onSaved,CombatView,Results,redu
         phase==='play'?<FriendPlay key={room.match} {...{room,send,leave,CombatView,reduced,playEvents,styles}} waiting={busy}/>:
         <Results game={{ids:[self.hero,rival.hero],state:room.state,styles}} friend={<>
             <div className="friend-rules">
-                <b>好友賽 +{room.entry.points} 分 · 格擋 {room.state.blocks} 次</b>
+                {room.entry?.reason && <small>{room.entry.reason}</small>}
+                <b>好友練習 · 格擋 {room.state.blocks} 次</b>
                 <small>精通僅供展示，本場不增加場次、金幣或賽季任務進度。</small>
-                {room.entry.reason&&<p>{room.entry.reason}</p>}
-                {summary?.id===room.match&&<><small>本週對戰實增 {summary.added} 分 · 每日取最高 5 場，每週 25 場</small>{tally}</>}
             </div>
-            <small>{room.departed?'對手已離房':rival.ready?'對手邀你再戰':self.reason||'再戰沿用同一房號'}</small>
+            <small>{room.departed?'對手已離房':rival.ready?'對手邀你再戰':'再戰沿用同一房號'}</small>
             <div className="duel-two"><button className="primary" disabled={busy||room.departed} onClick={ready}>
                 {self.ready?'取消再戰':'再戰一場'}</button><button onClick={leave}>離開房間</button></div>
         </>}/>}

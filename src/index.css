@@ -206,6 +206,18 @@ body {
   animation: stamp-drop 0.75s 0.2s cubic-bezier(.2, .9, .3, 1.15) both;
 }
 
+/* Keep the acknowledgement visible inside the original console frame. */
+@media (max-width: 370px), (min-width: 640px), (max-height: 650px) {
+  .login-stamp-card { padding: 12px; }
+  .login-stamp-card .login-stamp-mark { width: 84px; height: 84px; margin: 8px auto; }
+  .login-stamp-mark > span:first-child { font-size: 9px; }
+  .login-stamp-mark > span:last-child { font-size: 15px; line-height: 1.4; white-space: nowrap; }
+  .login-stamp-card > div:first-child > div:last-child { padding-block: 4px; font-size: 18px; }
+  .login-stamp-card > div.border-2 { padding: 6px; margin-top: 8px; }
+  .login-stamp-card > p, .login-stamp-card > button { margin-top: 8px; }
+  .login-stamp-card > p { font-size: 12px; }
+}
+
 .achievement-special {
   background: linear-gradient(145deg, #713f12, #7e22ce 55%, #1e3a8a);
   animation: special-glow 1.8s ease-in-out infinite;
@@ -706,6 +718,7 @@ body {
 }
 
 .arena-tier-record-card::after {
+  opacity: .13;
   content: "";
   position: absolute;
   right: -22px;
@@ -717,6 +730,13 @@ body {
   pointer-events: none;
 }
 
+@media (max-width: 370px) {
+  .map-heading { font-size: 11px; white-space: nowrap; }
+  .map-heading svg, .world-status-row button > div > svg { display: none; }
+  .world-status-row button > div > div > div:first-child { font-size: 10px; }
+  .world-status-row button[title] { padding-inline: 8px; }
+  .map-unit { font-size: 14px; white-space: nowrap; }
+}
 [data-arena-frame="dashed"] {
   border-style: dashed;
 }

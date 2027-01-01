@@ -176,6 +176,35 @@ const sprites = [
 ....#ccbb#####
 ....#ccccb#...
 .....#####....
+..............`],
+    // 星羽企鵝
+    ['#293570','#4663b8','#8ddcff',`..............
+.............#
+............#y
+..........##yy
+.....##..#yyyy
+.....#y##a#yyy
+.....#oyyyyo#y
+....##aaaaaa##
+...#abbbbbbbba
+..#abbbWWWWbbb
+..#abbWWWWWWWb
+..#abWWW##WWWW
+..#abWWW#WWWW#
+..#abWWW##WW#y
+..#abWppWWW#oo
+...#abWWWWWW#o
+..##aatttttttt
+.#cbaagggggg#y
+#cbaabccccccyy
+#baaabWWWWWW#y
+.###abWWWWWWW#
+....#abWWWWWWW
+....#abbWWWWWW
+.....#aabbbbbb
+....#oo#######
+...#oyyyyyoo#.
+...##########.
 ..............`]
 ].map(([a,b,c,rows])=>pixelLayers(rows,[a,b,c]));
 

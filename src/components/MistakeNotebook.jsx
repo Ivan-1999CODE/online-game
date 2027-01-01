@@ -53,11 +53,12 @@ function Pronunciation({ entry }) {
         aria-label={`播放 ${entry.word} 發音`}><Volume2 size={17} /></button>;
 }
 
-function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice }) {
+function MistakePractice({ run, correctedToday, mistakeStats, onBack, onRetry, onSavePractice }) {
     const [index, setIndex] = useState(0);
     const [answer, setAnswer] = useState('');
     const [feedback, setFeedback] = useState(null);
     const [answers, setAnswers] = useState([]);
+    const [reward,setReward] = useState(null);
     const [finished, setFinished] = useState(false);
     const [saveState, setSaveState] = useState('idle');
     const [saveError, setSaveError] = useState('');
@@ -92,7 +93,9 @@ function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice })
         setSaveError('');
         try {
             if (!savePracticeRef.current) throw new Error('missing-save-handler');
-            const savedStats = await savePracticeRef.current(payload);
+            const saved = await savePracticeRef.current(payload);
+            const savedStats = saved?.mistakeStats ?? saved;
+            if (saved?.reward) setReward(saved.reward);
             const currentAnswer = payload.answers[0];
             const savedEntry = savedStats?.[String(currentAnswer.id)];
             if (savedStats && (savedEntry?.lastPracticeSessionId !== payload.sessionId
@@ -165,7 +168,7 @@ function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice })
             <button className={`${neutralButton} shrink-0 px-2`} aria-label="返回錯題筆記本" onClick={handleBack} disabled={busy}><ArrowLeft size={18} /></button>
             <div className="min-w-0 flex-1">
                 <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-teal-200 focus:outline-none">{finished ? '練習完成' : '錯題練習'}</h2>
-                <p className="break-words text-xs text-gray-300">{run.label}</p>
+                <p aria-live="polite" className="break-words text-xs text-gray-300">{correctedToday || run.label}</p>
             </div>
             <span className="shrink-0 text-xs text-gray-300">{finished ? run.questions.length : index + 1} / {run.questions.length}</span>
         </header>
@@ -206,6 +209,7 @@ function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice })
                     </div>}
                 </div>
             </> : <div className="space-y-4">
+                {!!reward?.awards.length && <p role="status" className="border border-amber-500 bg-amber-950 p-2 text-amber-200 text-sm">打卡獎勵 · {reward.awards.join('、')}</p>}
                 <div className="grid grid-cols-2 gap-3 text-center">
                     <div className="rounded border border-teal-800 bg-teal-950/50 p-3"><p className="text-2xl font-bold text-teal-300">{correctRows.length}</p><p className="text-sm text-teal-100">本次答對</p></div>
                     <div className="rounded border border-red-800 bg-red-950/40 p-3"><p className="text-2xl font-bold text-red-300">{wrongRows.length}</p><p className="text-sm text-red-100">仍需複習</p></div>
@@ -239,7 +243,7 @@ function MistakePractice({ run, mistakeStats, onBack, onRetry, onSavePractice })
     </div>;
 }
 
-export default function MistakeNotebook({ onBack, mistakeStats = {}, onClearFamiliarMistakes, onRemoveMistake, onReviewStatusChange, onSavePractice, optionPool = [] }) {
+export default function MistakeNotebook({ onBack, correctedToday, mistakeStats = {}, onClearFamiliarMistakes, onRemoveMistake, onReviewStatusChange, onSavePractice, optionPool = [] }) {
     const [scope, setScope] = useState('main');
     const [unit, setUnit] = useState('all');
     const [run, setRun] = useState(null);
@@ -278,14 +282,15 @@ export default function MistakeNotebook({ onBack, mistakeStats = {}, onClearFami
         finally { operationLock.current = false; setBusy(false); }
     };
 
-    if (run) return <MistakePractice key={run.id} run={run} mistakeStats={mistakeStats} onBack={() => setRun(null)} onRetry={startPractice}
+    const checkIn = correctedToday == null ? null : correctedToday >= 5 ? '✓ 今日已完成錯題打卡' : '今日答對不同錯題 '+correctedToday+' / 5 題可打卡';
+    if (run) return <MistakePractice correctedToday={checkIn} key={run.id} run={run} mistakeStats={mistakeStats} onBack={() => setRun(null)} onRetry={startPractice}
         onSavePractice={onSavePractice} />;
 
     return <div className="relative flex h-full min-h-0 flex-col bg-gray-950 text-gray-100" style={{ colorScheme: 'dark' }}>
         <header className="shrink-0 border-b-2 border-red-900 bg-gradient-to-b from-red-950 to-gray-950 p-3">
             <div className="flex items-center gap-3">
                 <button className={`${neutralButton} shrink-0 px-2`} onClick={onBack} aria-label="返回地圖" disabled={busy}><ArrowLeft size={18} /></button>
-                <div className="min-w-0 flex-1"><h2 className="flex items-center gap-2 text-lg font-bold text-red-200"><Book size={20} />錯題筆記本</h2><p className="mt-1 text-xs text-gray-300">選擇課別，直接開始練習</p></div>
+                <div className="min-w-0 flex-1"><h2 className="flex items-center gap-2 text-lg font-bold text-red-200"><Book size={20} />錯題筆記本</h2><p className="mt-1 text-xs text-gray-300">{checkIn || '選擇課別，直接開始練習'}</p></div>
             </div>
         </header>
         <div className="grid shrink-0 grid-cols-3 border-b border-gray-800" aria-label="錯題分類">
